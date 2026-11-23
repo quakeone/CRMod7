@@ -323,7 +323,19 @@ float	observer_lock_enforcing;			// re-entrancy guard for the arena cam lock red
 
 vector 	clanring_angle;					// used for both autoss and intermission
 
+#define SELF_SPLASH_ACCIDENT 0
+#define SELF_SPLASH_COMBO_CANDIDATE 1
+#define SELF_SPLASH_BOOST 2
+
+.float self_splash_class;            // classification on the projectile at detonation
+.float self_splash_combo_until;      // latest eligible blast can pair until this time
+.vector self_splash_combo_dir;
+.string self_splash_combo_weapon;
+.float self_splash_combo_damage;     // amount already counted in Self for the earlier blast
+
 // client variables
+.float rocket_jump_until;            // recent ground jump window for rocket stats
+.vector rocket_jump_launch_velocity; // shooter velocity when a rocket was fired during that window
 .vector clanring_qdwep;             // vector to keep track of quad weapon stats	// CRMOD - stats
 .vector clanring_qdkill;            // vector to keep track of quad kill stats		// CRMOD - stats
 .vector clanring_ptwep;             // vector to keep track of pent weapon stats	// CRMOD - stats

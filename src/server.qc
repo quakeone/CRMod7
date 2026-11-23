@@ -185,7 +185,7 @@
 //
 // .dmg              - did damage flag
 // .state            - rocket jump flag
-// .crmod_badstats_y - damage done to self
+// .self_splash_class - self-splash classification at impact
 //
 // Console variables used:
 //

@@ -646,12 +646,9 @@ void(entity targ, entity inflictor, entity attacker, float damage) T_Damage =
 				}
 			}
 		}
-		else
-		{
-			// store damage in the rocket until we know it's not a RJ
-			if (inflictor.classname == "missile")
-				inflictor.clanring_badstats_y = inflictor.clanring_badstats_y + damage;
-		}
+		else if ((targ == attacker) && (inflictor.owner == attacker) &&
+			((inflictor.classname == "missile") || (inflictor.classname == "grenade")))
+			stats_record_self_splash(attacker, inflictor, damage);
 	}
 	// END_CRMOD  
 

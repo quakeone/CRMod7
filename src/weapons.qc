@@ -414,6 +414,53 @@ void() BecomeExplosion =
 	self.solid = SOLID_NOT;
 	s_explode1 ();
 };
+
+#define BOOST_MAX_DISTANCE 96
+#define BOOST_MIN_TRAVEL_SPEED 100
+
+float(entity rocket, entity hit) rocket_self_splash_class =
+{
+	local vector offset, step, launch_velocity, boost_dir;
+
+	if ((hit != world) && (hit.solid != SOLID_BSP))
+		return SELF_SPLASH_ACCIDENT;
+
+	offset = rocket.origin - rocket.owner.origin;
+	if ((vlen(offset) > BOOST_MAX_DISTANCE) ||
+		(vlen(rocket.origin - rocket.dest1) > BOOST_MAX_DISTANCE))
+		return SELF_SPLASH_ACCIDENT;
+
+	// Recover the contact plane from a short trace through the rocket's impact.
+	step = normalize(rocket.velocity) * 4;
+	traceline(rocket.origin - step, rocket.origin + step, TRUE, rocket);
+	if ((trace_ent != hit) || (trace_fraction >= 1) || trace_startsolid)
+		return SELF_SPLASH_ACCIDENT;
+
+	if ((trace_plane_normal_z >= 0.9) && (offset_z <= rocket.owner.mins_z + 4) &&
+		(rocket.velocity_z < -500))
+	{
+		if (rocket.state)
+			return SELF_SPLASH_BOOST;
+		return SELF_SPLASH_COMBO_CANDIDATE;
+	}
+
+	// Keep low lip hits in the stat. A wall boost must be a near-level shot.
+	if ((fabs(trace_plane_normal_z) > 0.2) || (offset_z <= rocket.owner.mins_z + 4) ||
+		(fabs(rocket.velocity_z) >= 500))
+		return SELF_SPLASH_ACCIDENT;
+
+	// The shooter must already be moving away from the wall and along the blast.
+	launch_velocity = rocket.rocket_jump_launch_velocity;
+	launch_velocity_z = 0;
+	offset_z = 0;
+	boost_dir = normalize(-offset);
+	if (((launch_velocity * trace_plane_normal) >= BOOST_MIN_TRAVEL_SPEED) &&
+		((launch_velocity * boost_dir) >= BOOST_MIN_TRAVEL_SPEED))
+		return SELF_SPLASH_BOOST;
+
+	return SELF_SPLASH_COMBO_CANDIDATE;
+};
+
 void() T_MissileTouch =
 {
 	local float damg;
@@ -431,10 +478,11 @@ void() T_MissileTouch =
 		return;
 	}
 
+	self.self_splash_class = rocket_self_splash_class(self, other);
+
 	damg = 100 + random()*20;
 
 	self.dmg = FALSE;  // ELOHIM_MOD - used to flag 0 damage rockets
-	self.clanring_badstats_y = 0; // ELOHIM_MOD - damage done to self
 
 	if (other.health)
 	{
@@ -483,8 +531,6 @@ void() T_MissileTouch =
 	if (self.dmg)
 	{		
 		self.owner.dest_x = self.owner.dest_x + 120;
-		if (!self.state && (self.owner.invincible_finished < time))
-			self.owner.clanring_badstats_y = self.owner.clanring_badstats_y + self.clanring_badstats_y;
 		if (self.owner.super_damage_finished > time)
 			self.owner.clanring_qdwep_y = self.owner.clanring_qdwep_y + 480;
 		if (self.owner.invincible_finished > time)
@@ -539,20 +585,12 @@ void() W_FireRocket =
 	setsize (missile, '0 0 0', '0 0 0');		
 	setorigin(missile, self.origin + v_forward*8 + '0 0 16');
 
-    // ELOHIM_MOD - check for rocket jump
-	missile.state = 1;
-	if (!(self.flags & (FL_ONGROUND | FL_JUMPRELEASED)))
+	// Save the pre-blast movement so impact can confirm a floor or wall boost.
+	if ((self.rocket_jump_until > time) && !(self.flags & FL_ONGROUND))
 	{
-		if (missile.velocity_z < -500)
-		{
-			traceline (missile.origin, missile.origin + missile.velocity, FALSE, self);
-			if (trace_fraction > 0.09 || trace_plane_normal_z < 0.9)
-				missile.state = 0;
-		}
+		missile.state = TRUE;
+		missile.rocket_jump_launch_velocity = self.velocity;
 	}
-	else
-		missile.state = 0;
-	// END_MOD
 };
 
 /*
@@ -719,7 +757,32 @@ void() W_FireLightning =
 };
 
 //=============================================================================
-void() GrenadeExplode =
+float(entity grenade) grenade_self_splash_class =
+{
+	local entity player;
+	local vector offset, direction;
+
+	player = grenade.owner;
+	offset = player.origin - grenade.origin;
+	if (vlen(offset) > BOOST_MAX_DISTANCE)
+		return SELF_SPLASH_ACCIDENT;
+
+	// A grenade can bounce for its entire fuse. Check jump timing at detonation.
+	if ((player.rocket_jump_until <= time) || (player.flags & FL_ONGROUND))
+		return SELF_SPLASH_COMBO_CANDIDATE;
+
+	direction = normalize(offset);
+	if ((offset_z >= -player.mins_z - 4) && (direction_z >= 0.65))
+		return SELF_SPLASH_BOOST;
+
+	offset_z = 0;
+	if ((direction_z >= 0) && ((player.velocity * normalize(offset)) >= BOOST_MIN_TRAVEL_SPEED))
+		return SELF_SPLASH_BOOST;
+
+	return SELF_SPLASH_COMBO_CANDIDATE;
+};
+
+void() grenade_blast =
 {
 	T_RadiusDamage (self, self.owner, 120, world, "grenade");// R00k - wrong obituary messages fix
 
@@ -729,6 +792,12 @@ void() GrenadeExplode =
 	WriteCoord (MSG_BROADCAST, self.origin_y);
 	WriteCoord (MSG_BROADCAST, self.origin_z);
 	BecomeExplosion ();
+};
+
+void() GrenadeExplode =
+{
+	self.self_splash_class = grenade_self_splash_class(self);
+	grenade_blast();
 };
 
 void() GrenadeTouch =
@@ -742,7 +811,7 @@ void() GrenadeTouch =
 
 	if (other.takedamage == DAMAGE_AIM)
 	{
-		GrenadeExplode ();
+		grenade_blast();
 		return;
 	}
 

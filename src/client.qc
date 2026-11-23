@@ -1398,6 +1398,8 @@ void() PutClientInServer =
 
     self.clanring_badstats_wait_pending = 0;
     self.clanring_badstats_wait_active = FALSE;
+    self.rocket_jump_until = 0;
+    self.self_splash_combo_until = 0;
     qper_on_spawn(self);
 
     DecodeLevelParms ();
@@ -1910,6 +1912,7 @@ void() PlayerJump =
 // player jumping sound
     sound (self, CHAN_BODY, "player/plyrjmp8.wav", 1, ATTN_NORM);
     self.velocity_z = self.velocity_z + 270;
+    self.rocket_jump_until = time + 0.15;
 };
 
 

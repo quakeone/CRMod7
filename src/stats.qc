@@ -137,11 +137,44 @@ string(float want_match_record) stats_format_captime_record =
     return "[no record]\n";
 };
 
+void(entity player, entity blast, float damage) stats_record_self_splash =
+{
+	vector direction;
+
+	if (player.invincible_finished >= time)
+		return;
+
+	if (blast.self_splash_class != SELF_SPLASH_ACCIDENT)
+	{
+		direction = normalize(player.origin - blast.origin);
+		if (blast.self_splash_class == SELF_SPLASH_BOOST)
+			damage = 0;
+
+		// Pair close, aligned blasts of different weapons if either was a clear boost.
+		if ((player.self_splash_combo_until > time) && (player.self_splash_combo_weapon != blast.classname) &&
+			((player.self_splash_combo_dir * direction) >= 0.7) &&
+			(!player.self_splash_combo_damage || !damage))
+		{
+			player.clanring_badstats_y -= player.self_splash_combo_damage;
+			player.self_splash_combo_until = 0;
+			return;
+		}
+
+		player.self_splash_combo_until = time + 0.15;
+		player.self_splash_combo_weapon = blast.classname;
+		player.self_splash_combo_dir = direction;
+		player.self_splash_combo_damage = damage;
+	}
+
+	player.clanring_badstats_y += damage;
+};
+
 //
 //  R E S E T  P L A Y E R
 //
 void() stats_reset_player =
 {
+	self.self_splash_combo_until = 0;
 	self.mangle = self.dest = self.dest2 = self.dest1 = self.clanring_badstats = self.clanring_badstats2 = '0 0 0';
 	self.clanring_badstats_wait_time = 0;
 	self.clanring_badstats_wait_count = 0;
