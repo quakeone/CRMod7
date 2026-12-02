@@ -627,7 +627,7 @@ void() item_megahealth_rot =
 					self.owner.nextthink = time + 20;
 					self.owner.think = SUB_regen;
 					ffa_item_hide_or_ghost(self.owner);
-					SendObserverItemTimer(self, "mega", 20); // woods
+					SendObserverItemTimer(self.owner, "mega", 20); // woods -- self is the rot entity; owner is the mega
 				}
 				remove(self);
 			}
@@ -643,7 +643,7 @@ void() item_megahealth_rot =
 		self.owner.nextthink = time + 20;
 		self.owner.think = SUB_regen;
 		ffa_item_hide_or_ghost(self.owner);
-		SendObserverItemTimer(self, "mega", 20); // woods
+		SendObserverItemTimer(self.owner, "mega", 20); // woods -- self is the rot entity; owner is the mega
 	}
 
 	remove(self);
