@@ -622,6 +622,10 @@ float	clanring_afk_timeout;
 .float 	afk_time;
 .float  afk_chat_confirmed; // client has reported AFK on this level; only then can chat=0 end it
 .float  observer_attack_released; // observer attack-mode toggle fires once per press, not repeatedly while held
+.float  viewpvsflags;	// QSS-M QSSM_SV_VIEWPVSFLAGS: what the server sends this client past player visibility
+float   VIEWPVS_WATER = 1;	// entities seen through water
+float   VIEWPVS_SLIME = 2;
+float   VIEWPVS_LAVA  = 4;
 .float 	vote;    //client flag that holds their vote
 .float  map_vote_slot; // dedicated intermission ballot (1..5); do not reuse warp_map
 .float  vote_ip_notice_until; // per-client duplicate-IP warning/log cooldown

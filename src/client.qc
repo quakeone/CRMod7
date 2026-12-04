@@ -2294,6 +2294,14 @@ void() PlayerPreThink =
     // - do periodic checks
     // - moved CheckWaterJump to WaterMove
 
+    // Observers see entities under water (dm3 LG) like QTV spectators do; players
+    // keep the unvised map's rule. Arena players still in a live round are cam
+    // locked to their team, so they get nothing extra. QSS-M only; a plain field elsewhere.
+    if ((self.style & CLANRING_OBSERVER) && !auto_cam_locked())
+        self.viewpvsflags = VIEWPVS_WATER | VIEWPVS_SLIME | VIEWPVS_LAVA;
+    else
+        self.viewpvsflags = 0;
+
     if (gameover)
     {
         self.style = (self.style | CLANRING_NO_POST_THINK);
