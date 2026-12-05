@@ -1187,24 +1187,77 @@ void (float value) clanring_set_fraglimit =
 
 void () clanring_set_warp_aliases =
 {
-    entity temp;
-    float index;
+    local entity temp;
+    local float index, limit, chunks;
+    local string batch, line;
 
     temp = self;
     self = self.owner;
 
-    //send map warp aliases
-    for (index = 1 ; index < (WARP_CATEGORY_SIZE * WARP_MAPLIST_SIZE) ; index += 1)
+    if ((self == world) || !(self.style & CLANRING_CONNECTED))
+    {
+        self = temp;
+        remove(self);
+        return;
+    }
+
+    limit = (WARP_CATEGORY_SIZE * WARP_MAPLIST_SIZE);
+    index = temp.cnt;
+    if (index < 1)
+        index = 1;
+
+    batch = "";
+    chunks = 0;
+
+    // Batch and pace map warp aliases across ticks so large warp.cfg lists
+    // do not burst thousands of bytes in a single connect frame.
+    while (index < limit)
     {
         if (warpmap[index].name != "")
         {
-            stuffcmd(self, sprintf("alias %s cmd %s\n", warpmap[index].name, warpmap[index].name));
+            line = sprintf("alias %s cmd %s\n", warpmap[index].name, warpmap[index].name);
+            if (strlen(line) > 380)
+            {
+                // can never fit in a batch; skip rather than retry forever
+                dprint(sprintf("warp: skipping oversized warp entry \"%s\"\n", warpmap[index].name));
+                index = index + 1;
+                continue;
+            }
+            if ((strlen(batch) + strlen(line)) > 380)
+            {
+                stuffcmd(self, batch);
+                batch = "";
+                chunks = chunks + 1;
+                if (chunks >= 2)
+                    break;      // resend this index next tick
+                continue;       // retry this line in a fresh batch
+            }
+            batch = strcat(batch, line);
         }
+        index = index + 1;
     }
 
+    if (batch != "")
+        stuffcmd(self, batch);
+
+    if (index < limit)
+    {
+        self = temp;
+        self.cnt = index;
+        self.nextthink = time + 0.05;
+        self.think = clanring_set_warp_aliases;
+        return;
+    }
+
+    // send this LAST to make sure that the client received all aliases, then
+    // run it: impulse 180 sets CLANRING_FOUND_BINDINGS only once the client has
+    // actually processed everything above (so a mid-delivery map change can't
+    // carry a false "bindings found" flag into the next map via parm10).
+    stuffcmd(self, "alias crx_ignorethis \"impulse 180;\"\n");
+    stuffcmd(self, "crx_ignorethis\n");
+
     self = temp;
-    self.nextthink = time + 0.3;
-    self.think = votables_send_aliases;
+    remove(self);
 };
 
 //
@@ -1217,35 +1270,39 @@ void () clanring_set_mode_aliases =
 {
     if (clanring_playmode & CLANRING_HH_MODE)
     {
-        stuffcmd(self, "alias hook impulse 22\n");
-        stuffcmd(self, "alias dropammo impulse 20\n");
-        stuffcmd(self, "alias dropweapon impulse 21\n");
-        stuffcmd(self, "alias rune-use echo rune-use is unavailable in Head Hunters.\n");
-        stuffcmd(self, "alias flagstatus echo flagstatus is unavailable in Head Hunters.\n");
-        stuffcmd(self, "alias passhead impulse 9\n");
-        stuffcmd(self, "alias tosshead impulse 9\n");
-        stuffcmd(self, "alias hhcall impulse 26\n");
-        stuffcmd(self, "alias callmate impulse 26\n");
-        stuffcmd(self, "alias hhhelp impulse 23\n");
-        stuffcmd(self, "alias headhelp impulse 23\n");
-        stuffcmd(self, "alias throwweapon impulse 21\n");
-        stuffcmd(self, "alias throwammo impulse 20\n");
+        stuffcmd(self,
+            "alias hook impulse 22\n"
+            "alias dropammo impulse 20\n"
+            "alias dropweapon impulse 21\n"
+            "alias rune-use echo rune-use is unavailable in Head Hunters.\n"
+            "alias flagstatus echo flagstatus is unavailable in Head Hunters.\n");
+        stuffcmd(self,
+            "alias passhead impulse 9\n"
+            "alias tosshead impulse 9\n"
+            "alias hhcall impulse 26\n"
+            "alias callmate impulse 26\n"
+            "alias hhhelp impulse 23\n"
+            "alias headhelp impulse 23\n"
+            "alias throwweapon impulse 21\n"
+            "alias throwammo impulse 20\n");
     }
     else
     {
-        stuffcmd(self, "alias hook impulse 22\n");
-        stuffcmd(self, "alias dropammo impulse 20\n");
-        stuffcmd(self, "alias rune-use impulse 20\n");
-        stuffcmd(self, "alias dropweapon impulse 21\n");
-        stuffcmd(self, "alias flagstatus impulse 23\n");
-        stuffcmd(self, "alias passhead echo passhead is only available in Head Hunters.\n");
-        stuffcmd(self, "alias tosshead echo tosshead is only available in Head Hunters.\n");
-        stuffcmd(self, "alias hhcall echo hhcall is only available in Head Hunters.\n");
-        stuffcmd(self, "alias callmate echo callmate is only available in Head Hunters.\n");
-        stuffcmd(self, "alias hhhelp echo hhhelp is only available in Head Hunters.\n");
-        stuffcmd(self, "alias headhelp echo headhelp is only available in Head Hunters.\n");
-        stuffcmd(self, "alias throwweapon echo throwweapon is only available in Head Hunters.\n");
-        stuffcmd(self, "alias throwammo echo throwammo is only available in Head Hunters.\n");
+        stuffcmd(self,
+            "alias hook impulse 22\n"
+            "alias dropammo impulse 20\n"
+            "alias rune-use impulse 20\n"
+            "alias dropweapon impulse 21\n"
+            "alias flagstatus impulse 23\n"
+            "alias passhead echo passhead is only available in Head Hunters.\n"
+            "alias tosshead echo tosshead is only available in Head Hunters.\n");
+        stuffcmd(self,
+            "alias hhcall echo hhcall is only available in Head Hunters.\n"
+            "alias callmate echo callmate is only available in Head Hunters.\n"
+            "alias hhhelp echo hhhelp is only available in Head Hunters.\n"
+            "alias headhelp echo headhelp is only available in Head Hunters.\n"
+            "alias throwweapon echo throwweapon is only available in Head Hunters.\n"
+            "alias throwammo echo throwammo is only available in Head Hunters.\n");
     }
 };
 void () clanring_set_aliases =
@@ -1266,123 +1323,126 @@ void () clanring_set_aliases =
 
     //sprint3(self, "Sending ", clanring_version, " bindings\n");
 
-    // Cheat fixes
-    stuffcmd(self, "alias r_ambient echo r_ambient has been disabled on this server.\n");
-
-    // Set aliases
-    stuffcmd(self, "alias dbbinds impulse 58\n");   // load undocumented debug aliases
-    stuffcmd(self, "alias help-server impulse 100\n");
-    stuffcmd(self, "alias helpserver impulse 100\n");
-    stuffcmd(self, "alias help-observer impulse 101\n");
-    stuffcmd(self, "alias rules impulse 103\n");
-
-    stuffcmd(self, "alias teamplay impulse 103\n");
-    stuffcmd(self, "alias deathmatch impulse 103\n");
-    stuffcmd(self, "alias timelimit impulse 103\n");
-    stuffcmd(self, "alias fraglimit impulse 103\n");
-    stuffcmd(self, "alias noexit impulse 103\n");
-
-    stuffcmd(self, "alias help-misc impulse 105\n");
-    stuffcmd(self, "alias commands impulse 106\n");
-    stuffcmd(self, "alias levels impulse 102\n");
-    stuffcmd(self, "alias warp impulse 107\n");
-    stuffcmd(self, "alias admin impulse 108\n");
-    stuffcmd(self, "alias motd impulse 109\n");
-    stuffcmd(self, "alias admins impulse 110\n");
-    stuffcmd(self, "alias autoweapon impulse 114\n");
-    stuffcmd(self, "alias aw impulse 114\n");
-    stuffcmd(self, "alias yes impulse 115\n");
-    stuffcmd(self, "alias no impulse 116\n");
-    stuffcmd(self, "alias vinfo impulse 117\n");
-    stuffcmd(self, "alias ticrate impulse 118\n");
-    stuffcmd(self, "alias shownick cmd shownick\n");
-    stuffcmd(self, "alias ready impulse 120\n");
-    stuffcmd(self, "alias notready impulse 121\n");
-    stuffcmd(self, "alias unlock impulse 122\n");
-    stuffcmd(self, "alias ready? impulse 123\n");
-    stuffcmd(self, "alias timerstop impulse 124\n");
-    stuffcmd(self, "alias timerstart impulse 125\n");
-    stuffcmd(self, "alias ghostcode echo You do not have a ghost\n");
-    stuffcmd(self, "alias ghostlist impulse 126\n");
-    stuffcmd(self, "alias ghost impulse 127\n");
-    stuffcmd(self, "alias score impulse 128\n");
-    stuffcmd(self, "alias help-match impulse 129\n");
-    stuffcmd(self, "alias lock impulse 130\n");
-    stuffcmd(self, "alias rockets impulse 133\n");
-    stuffcmd(self, "alias rpickup impulse 134\n");
-    stuffcmd(self, "alias observer impulse 140\n");
-    stuffcmd(self, "alias walk impulse 141\n");
-    stuffcmd(self, "alias flyme impulse 142\n");
-    stuffcmd(self, "alias chase impulse 143\n");
-    stuffcmd(self, "alias chasecam impulse 143\n");
-    stuffcmd(self, "alias help-walk impulse 144\n");
-    stuffcmd(self, "alias help-fly impulse 145\n");
-    stuffcmd(self, "alias help-chase impulse 146\n");
-    stuffcmd(self, "alias commentary impulse 147\n");
-    stuffcmd(self, "alias headsup impulse 148\n");
-    stuffcmd(self, "alias eyecam cmd eyecam\n");
-    stuffcmd(self, "alias tourney impulse 151\n");      // CRMOD - enables tournament mode chasecam
-    stuffcmd(self, "alias camera impulse 153\n");       // CRMOD - sets camera mode
-    stuffcmd(self, "alias autocam impulse 154\n");      // CRMOD - autocam
-    stuffcmd(self, "alias autocamera impulse 154\n");   // CRMOD - autocam
-    stuffcmd(self, "alias quaketv impulse 154\n");      // CRMOD - autocam
-    stuffcmd(self, "alias autochase impulse 155\n");
-    stuffcmd(self, "alias help-camera impulse 156\n");
-    stuffcmd(self, "alias autopov impulse 157\n");
-    stuffcmd(self, "alias pentstats impulse 169\n");
-    stuffcmd(self, "alias killstats impulse 170\n");
-    stuffcmd(self, "alias efficiency impulse 171\n");
-    stuffcmd(self, "alias eff impulse 171\n");          // CRMOD - so people don't have to spell out efficiency
-    stuffcmd(self, "alias stats impulse 172\n");
-    stuffcmd(self, "alias quadstats impulse 173\n");    // CRMOD - new impulse
-    stuffcmd(self, "alias badstats impulse 174\n");
-    stuffcmd(self, "alias teamstats impulse 175\n");
-    stuffcmd(self, "alias flagstats impulse 176\n");
-    stuffcmd(self, "alias per impulse 177\n");
-    stuffcmd(self, "alias autostats impulse 178\n");
-    stuffcmd(self, "alias red \";color 4;w5;ready;\"\n");
-    stuffcmd(self, "alias blue \";color 13;w5;ready;\"\n");
-    stuffcmd(self, "alias help-stats impulse 179\n");
-//	stuffcmd(self, "alias sm1 \"echo Smoothing ON ; cl_nolerp 1 ; alias smooth sm0\"\n");
-//	stuffcmd(self, "alias sm0 \"echo Smoothing OFF ; cl_nolerp 0 ; alias smooth sm1\"\n");
-//	stuffcmd(self, "alias smooth sm1\n");
-    stuffcmd(self, "alias init echo\n");                // CRMOD - So clients only see 'init' once
-    stuffcmd(self, "alias +hook impulse 98\n");
-    stuffcmd(self, "alias -hook impulse 97\n");
-    stuffcmd(self, "alias droprune impulse 19\n");
-    stuffcmd(self, "alias nextmap impulse 199\n");
-    stuffcmd(self, "alias faststart impulse 209\n");
-    stuffcmd(self, "alias afk impulse 57\n");
-    stuffcmd(self, "alias afkon cmd afkon\n");
-    stuffcmd(self, "alias afkoff cmd afkoff\n");
-    stuffcmd(self, "alias captimes impulse 58\n");
-    stuffcmd(self, "alias highscores impulse 58\n");
-    stuffcmd(self, "alias modes impulse 181\n");
-    stuffcmd(self, "alias gameplay impulse 182\n");
-    stuffcmd(self, "alias watch impulse 183\n");
-    stuffcmd(self, "alias stat impulse 184\n");
-    stuffcmd(self, "alias misc impulse 185\n");
-    stuffcmd(self, "alias modhelp impulse 186\n");
-    stuffcmd(self, "alias dstats cmd dstats\n");
-    stuffcmd(self, "alias wtstats cmd wtstats\n");
-    stuffcmd(self, "alias itstats cmd itstats\n");
-    stuffcmd(self, "alias altents cmd altents\n");
-    stuffcmd(self, "alias last cmd last\n");
-    stuffcmd(self, "alias lastscores cmd lastscores\n");
-    stuffcmd(self, "alias pos_save cmd pos_save\n");
-    stuffcmd(self, "alias pos_move cmd pos_move\n");
-    stuffcmd(self, "alias pos_show cmd pos_show\n");
-    stuffcmd(self, "alias pos_origin cmd pos_origin\n");
-    stuffcmd(self, "alias pos_angles cmd pos_angles\n");
-    stuffcmd(self, "alias lastplayers impulse 188\n");
+    // Cheat fixes and core command aliases (batched to reduce SVC_STUFFCMD overhead)
+    stuffcmd(self,
+        "alias r_ambient echo r_ambient has been disabled on this server.\n"
+        "alias dbbinds impulse 58\n"
+        "alias help-server impulse 100\n"
+        "alias helpserver impulse 100\n"
+        "alias help-observer impulse 101\n"
+        "alias rules impulse 103\n"
+        "alias teamplay impulse 103\n"
+        "alias deathmatch impulse 103\n"
+        "alias timelimit impulse 103\n"
+        "alias fraglimit impulse 103\n"
+        "alias noexit impulse 103\n");
+    stuffcmd(self,
+        "alias help-misc impulse 105\n"
+        "alias commands impulse 106\n"
+        "alias levels impulse 102\n"
+        "alias warp impulse 107\n"
+        "alias admin impulse 108\n"
+        "alias motd impulse 109\n"
+        "alias admins impulse 110\n"
+        "alias autoweapon impulse 114\n"
+        "alias aw impulse 114\n"
+        "alias yes impulse 115\n"
+        "alias no impulse 116\n"
+        "alias vinfo impulse 117\n"
+        "alias ticrate impulse 118\n"
+        "alias shownick cmd shownick\n");
+    stuffcmd(self,
+        "alias ready impulse 120\n"
+        "alias notready impulse 121\n"
+        "alias unlock impulse 122\n"
+        "alias ready? impulse 123\n"
+        "alias timerstop impulse 124\n"
+        "alias timerstart impulse 125\n"
+        "alias ghostcode echo You do not have a ghost\n"
+        "alias ghostlist impulse 126\n"
+        "alias ghost impulse 127\n"
+        "alias score impulse 128\n"
+        "alias help-match impulse 129\n"
+        "alias lock impulse 130\n"
+        "alias rockets impulse 133\n");
+    stuffcmd(self,
+        "alias rpickup impulse 134\n"
+        "alias observer impulse 140\n"
+        "alias walk impulse 141\n"
+        "alias flyme impulse 142\n"
+        "alias chase impulse 143\n"
+        "alias chasecam impulse 143\n"
+        "alias help-walk impulse 144\n"
+        "alias help-fly impulse 145\n"
+        "alias help-chase impulse 146\n"
+        "alias commentary impulse 147\n"
+        "alias headsup impulse 148\n"
+        "alias eyecam cmd eyecam\n"
+        "alias tourney impulse 151\n"
+        "alias camera impulse 153\n");
+    stuffcmd(self,
+        "alias autocam impulse 154\n"
+        "alias autocamera impulse 154\n"
+        "alias quaketv impulse 154\n"
+        "alias autochase impulse 155\n"
+        "alias help-camera impulse 156\n"
+        "alias autopov impulse 157\n"
+        "alias pentstats impulse 169\n"
+        "alias killstats impulse 170\n"
+        "alias efficiency impulse 171\n"
+        "alias eff impulse 171\n"
+        "alias stats impulse 172\n"
+        "alias quadstats impulse 173\n"
+        "alias badstats impulse 174\n");
+    stuffcmd(self,
+        "alias teamstats impulse 175\n"
+        "alias flagstats impulse 176\n"
+        "alias per impulse 177\n"
+        "alias autostats impulse 178\n"
+        "alias w5 \"wait;wait;wait;wait;wait\"\n"
+        "alias red \";color 4;w5;ready;\"\n"
+        "alias blue \";color 13;w5;ready;\"\n"
+        "alias help-stats impulse 179\n"
+        "alias init echo\n"
+        "alias +hook impulse 98\n"
+        "alias -hook impulse 97\n"
+        "alias droprune impulse 19\n"
+        "alias nextmap impulse 199\n"
+        "alias faststart impulse 209\n"
+        "alias afk impulse 57\n");
+    stuffcmd(self,
+        "alias afkon cmd afkon\n"
+        "alias afkoff cmd afkoff\n"
+        "alias captimes impulse 58\n"
+        "alias highscores impulse 58\n"
+        "alias modes impulse 181\n"
+        "alias gameplay impulse 182\n"
+        "alias watch impulse 183\n"
+        "alias stat impulse 184\n"
+        "alias misc impulse 185\n"
+        "alias modhelp impulse 186\n"
+        "alias dstats cmd dstats\n"
+        "alias wtstats cmd wtstats\n"
+        "alias itstats cmd itstats\n"
+        "alias altents cmd altents\n");
+    stuffcmd(self,
+        "alias last cmd last\n"
+        "alias lastscores cmd lastscores\n"
+        "alias pos_save cmd pos_save\n"
+        "alias pos_move cmd pos_move\n"
+        "alias pos_show cmd pos_show\n"
+        "alias pos_origin cmd pos_origin\n"
+        "alias pos_angles cmd pos_angles\n"
+        "alias lastplayers impulse 188\n");
     clanring_set_mode_aliases();
-    
-    self.style = self.style | CLANRING_FOUND_BINDINGS;
 
-    // remove the temporary entity
+    // CLANRING_FOUND_BINDINGS is set by the crx_ignorethis probe (impulse 180)
+    // at the end of the alias chain, not here, since delivery is still queued.
+
+    // votable/menu aliases next, then the paced warp list (which removes temp)
     self = temp;
     self.nextthink = time + 0.02;
-    self.think = clanring_set_warp_aliases;
+    self.think = votables_send_aliases;
 };
 
 //

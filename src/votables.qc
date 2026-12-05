@@ -111,67 +111,79 @@ float() votables_has_active_players =
 void() votables_send_aliases =
 {
 	local entity temp;
+	local string batch, line;
 
 	temp = self;
 	self = self.owner;
-	stuffcmd(self, "alias w5 \"wait;wait;wait;wait;wait\"\n");
-	stuffcmd(self, "alias sethook impulse 202\n");
-	stuffcmd(self, "alias setrunes impulse 203\n");
-	stuffcmd(self, "alias abortmatch impulse 214\n");
-	stuffcmd(self, "alias force impulse 217\n");
-	stuffcmd(self, "alias weaponstay impulse 218\n");
-	// toggle faststarts	
-	stuffcmd(self, "alias faststart impulse 209\n");
-	stuffcmd(self, "alias autopause impulse 210\n");
-	// toggle extended obits
-	stuffcmd(self, "alias obits impulse 211\n");
-	// timelimit aliases
-	stuffcmd(self, "alias timeset cmd timeset\n");
-	stuffcmd(self, "alias suggest \"cmd suggest\"\n");
-	stuffcmd(self, "alias otset impulse 216\n");
-	// Quad, Pent, Ring aliases
-	stuffcmd(self, "alias setquad impulse 221\n");
-	stuffcmd(self, "alias setpent impulse 222\n");
-	stuffcmd(self, "alias setring impulse 223\n");
-	// gib aliases
-	stuffcmd(self, "alias nogibs impulse 225\n");
-	stuffcmd(self, "alias lowgibs impulse 226\n");
-	stuffcmd(self, "alias highgibs impulse 227\n");
-	// playmode aliases
-	stuffcmd(self, "alias normal cmd normal\n");
-	stuffcmd(self, "alias ffa cmd ffa\n");
-	stuffcmd(self, "alias practice cmd practice\n");
-	stuffcmd(self, "alias match cmd match\n");
-	stuffcmd(self, "alias dm cmd dm\n");
-	stuffcmd(self, "alias ctf cmd ctf\n");
-	stuffcmd(self, "alias wipeout cmd wipeout\n");
-	stuffcmd(self, "alias ca cmd ca\n");
-	stuffcmd(self, "alias ra cmd ra\n");
-	stuffcmd(self, "alias dmm4 cmd dmm4\n");
-	stuffcmd(self, "alias ctfdmm4 cmd ctfdmm4\n");
-	stuffcmd(self, "alias airshot cmd airshot\n");
-	stuffcmd(self, "alias hh cmd hh\n");
-	stuffcmd(self, "alias powerupdrop cmd powerupdrop;\n");
-	stuffcmd(self, "alias leavemealone \"cmd leavemealone\"\n");
-	stuffcmd(self, "alias prediction \"cmd prediction\"\n");
+	if ((self == world) || !(self.style & CLANRING_CONNECTED))
+	{
+		self = temp;
+		remove(self);
+		return;
+	}
+	stuffcmd(self,
+		"alias sethook impulse 202\n"
+		"alias setrunes impulse 203\n"
+		"alias abortmatch impulse 214\n"
+		"alias force impulse 217\n"
+		"alias weaponstay impulse 218\n"
+		"alias faststart impulse 209\n"
+		"alias autopause impulse 210\n"
+		"alias obits impulse 211\n"
+		"alias timeset cmd timeset\n"
+		"alias suggest \"cmd suggest\"\n"
+		"alias otset impulse 216\n"
+		"alias setquad impulse 221\n");
+	stuffcmd(self,
+		"alias setpent impulse 222\n"
+		"alias setring impulse 223\n"
+		"alias nogibs impulse 225\n"
+		"alias lowgibs impulse 226\n"
+		"alias highgibs impulse 227\n"
+		"alias normal cmd normal\n"
+		"alias ffa cmd ffa\n"
+		"alias practice cmd practice\n"
+		"alias match cmd match\n"
+		"alias dm cmd dm\n"
+		"alias ctf cmd ctf\n"
+		"alias wipeout cmd wipeout\n"
+		"alias ca cmd ca\n"
+		"alias ra cmd ra\n"
+		"alias dmm4 cmd dmm4\n"
+		"alias ctfdmm4 cmd ctfdmm4\n");
+	stuffcmd(self,
+		"alias airshot cmd airshot\n"
+		"alias hh cmd hh\n"
+		"alias powerupdrop cmd powerupdrop;\n"
+		"alias leavemealone \"cmd leavemealone\"\n"
+		"alias prediction \"cmd prediction\"\n"
+		"alias qwsucks \"cmd qwsucks\"\n"
+		"alias q14ever \"cmd q14ever\"\n");
 	if (self.client != "QSS-M")
 		stuffcmd(self, "alias markdemo \"cmd markdemo\"\n");
 
-	// QuakeTag aliases (only two commands now)
-	stuffcmd(self, "alias qwsucks \"cmd qwsucks\"\n");
-	stuffcmd(self, "alias q14ever \"cmd q14ever\"\n");
-
-	// R00k: allow 0 to 50 as commands for console input for menus
+	// R00k: allow 0 to 50 as commands for console input for menus (batched)
+	batch = "";
 	for (float i = 50; i >= 0; i -= 1)
 	{
-		stuffcmd (self, sprintf("alias %g cmd %g\n", i, i));
+		line = sprintf("alias %g cmd %g\n", i, i);
+		if ((strlen(batch) + strlen(line)) > 380)
+		{
+			stuffcmd(self, batch);
+			batch = line;
+		}
+		else
+			batch = strcat(batch, line);
 	}
+	if (batch != "")
+		stuffcmd(self, batch);
 
-	// send this LAST to make sure that the client received all impulses
-	stuffcmd(self, "alias crx_ignorethis \"impulse 180;\"\n");
-
+	// Map warp aliases go last (paced over several ticks); that chain sends
+	// crx_ignorethis and removes this temp entity when it finishes.
 	self = temp;
-	remove(self);
+	self.cnt = 1;
+	self.nextthink = time + 0.05;
+	self.think = clanring_set_warp_aliases;
 };
 
 //----------------------------------------------------------------
