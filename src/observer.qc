@@ -49,23 +49,66 @@ void () Request_Poll_Recount;
 //
 //  Find the closest teleport and remember it.  Called once every second.
 //
+void () observer_ensure_teleport_cache =
+{
+    local entity e, tail;
+
+    if (observer_teleport_cache_ready)
+        return;
+
+    observer_teleport_cache_head = world;
+    tail = world;
+    e = find(world, classname, "trigger_teleport");
+    while (e)
+    {
+        e.observer_teleport_cache_next = world;
+        if (tail == world)
+            observer_teleport_cache_head = e;
+        else
+            tail.observer_teleport_cache_next = e;
+        tail = e;
+        e = find(e, classname, "trigger_teleport");
+    }
+    observer_teleport_cache_ready = TRUE;
+};
+
 void () observer_find_teleport =
 {
     local entity e;
-    local float d, mindist;
+    local float d, mindist, rebuilt;
 
-    // find the closest teleport
+    observer_ensure_teleport_cache();
+
+    // find the closest teleport from cached list
     mindist = 99999999;
-    e = self.trigger_field = find(world, classname, "trigger_teleport");
+    self.trigger_field = world;
+    rebuilt = FALSE;
+    e = observer_teleport_cache_head;
     while (e)
     {
+        // A teleport removed at runtime (killtarget etc.) leaves a freed or
+        // reused edict in the list, whose next link can no longer be trusted:
+        // rebuild the cache now and restart the scan (at most once).
+        if (wasfreed(e) || (e.classname != "trigger_teleport"))
+        {
+            observer_teleport_cache_ready = FALSE;
+            if (rebuilt)
+                break;
+            rebuilt = TRUE;
+            observer_ensure_teleport_cache();
+            mindist = 99999999;
+            self.trigger_field = world;
+            e = observer_teleport_cache_head;
+            continue;
+        }
+
         d = vlen(self.origin - (e.mins + e.maxs) * 0.5);
         if (d < mindist)
         {
             mindist = d;
             self.trigger_field = e;
         }
-        e = find(e, classname, "trigger_teleport");
+        e = e.observer_teleport_cache_next;
     }
     e = self.trigger_field;
 
@@ -101,6 +144,13 @@ void () observer_check_teleport =
     t = self.trigger_field;
     if (!t)
         return;
+
+    // The saved teleport may have been removed since the last 1Hz refresh.
+    if (wasfreed(t) || (t.classname != "trigger_teleport"))
+    {
+        self.trigger_field = world;
+        return;
+    }
 
     // Only check if the observer is not completely above/below the teleport
     if (self.absmin_z < t.absmax_z && self.absmax_z > t.absmin_z)
@@ -1410,6 +1460,11 @@ void () observer_get_target =
 {
 	local vector from;
 	local vector angle;
+
+	// Throttle crosshair raycasts to 10Hz (observer HUD updates at 2Hz).
+	if (time < self.observer_target_check_time)
+		return;
+	self.observer_target_check_time = time + 0.1;
 
 	// first check to see if old one is still visible
 	if (self.movetarget)

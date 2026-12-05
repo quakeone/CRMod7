@@ -1058,6 +1058,7 @@ void () clanring_remove_start_teleport =
             if (other.absmin_z < -600)
             {
                 remove(other);
+                observer_teleport_cache_ready = FALSE;
                 cprint("\"start: bad teleport removed (this is not an error)\"\n");
             }
             other = find(other, classname, "trigger_teleport");
