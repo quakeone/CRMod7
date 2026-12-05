@@ -636,18 +636,50 @@ void (entity ent, float clientshirt, float clientpants) setcolour =
    	}
 };
 
-void (string status) updatenameoverload =
+float (string status) updatenameoverload =
 {
 	local string temp = strpad(16, substring(self.netname, 0, 15));
 	temp = strcat(temp, status);
+	if (self.name_ready && utils_str_eq(self.name_ready, temp))
+		return FALSE;
 	if (self.name_ready) strunzone(self.name_ready);
 	self.name_ready = strzone(temp);
-}
+	return TRUE;
+};
+
+// Send active scoreboard name overlays (Ready/AFK/etc.) directly to a newly
+// connected client via MSG_ONE so we do not have to spam MSG_ALL every second.
+void (entity receiver) utils_sync_name_overlays_to =
+{
+	local entity p;
+	local float client;
+
+	if ((receiver == world) || !(receiver.style & CLANRING_CONNECTED))
+		return;
+
+	p = find(world, classname, "player");
+	while (p)
+	{
+		if ((p.style & CLANRING_CONNECTED) && p.name_ready)
+		{
+			client = (p.colormap - 1);
+			if ((client >= 0) && (client <= 15))
+			{
+				msg_entity = receiver;
+				WriteByte(MSG_ONE, SVC_UPDATENAME);
+				WriteByte(MSG_ONE, client);
+				WriteString(MSG_ONE, p.name_ready);
+			}
+		}
+		p = find(p, classname, "player");
+	}
+};
 
 // --- Name overlay maintenance -----------------------------------------
 // If a player renamed after we applied an overlay (AFK/Ready/Dead/etc),
 // rebuild name_ready so the base name matches the new netname, but
-// keep the existing status suffix intact. Uses 'self' (for utils_do_players).
+// keep the existing status suffix intact, then re-push it (the engine's
+// rename broadcast replaced it with the raw name). Called on rename for self.
 void() utils_refresh_overlay_if_renamed =
 {
     local string oldprefix, newprefix, suffix;
@@ -664,24 +696,15 @@ void() utils_refresh_overlay_if_renamed =
     // recompute what the prefix *should* be for the current netname
     newprefix = strpad(16, substring(self.netname, 0, 15));
 
-    // if they match, nothing changed
-    if (utils_str_eq(oldprefix, newprefix)) return;
+    if (!utils_str_eq(oldprefix, newprefix))
+    {
+        // carry over whatever suffix we previously appended (status text)
+        suffix = substring(self.name_ready, 16, L - 16);
+        strunzone(self.name_ready);
+        self.name_ready = strzone(strcat(newprefix, suffix));
+    }
 
-    // carry over whatever suffix we previously appended (status text)
-    suffix = substring(self.name_ready, 16, L - 16);
-
-    // rebuild overlay and push it
-    strunzone(self.name_ready);
-    self.name_ready = strzone(strcat(newprefix, suffix));
     updatename(self, self.name_ready);
-};
-
-// Thinker that keeps overlays in sync with renames.
-void() utils_namewatch_think =
-{
-    utils_do_players(utils_refresh_overlay_if_renamed);
-    self.nextthink = time + 1;        // tick once per second
-    self.think = utils_namewatch_think;
 };
 
 void (entity ent, string c_name) updatename =
@@ -755,8 +778,8 @@ void () ready_name =
 		if (!(clanring_state & CLANRING_MATCH_STARTED))
 		{
 			text = "\bReady";
-			updatenameoverload(text);
-			updatename(self,self.name_ready);	
+			if (updatenameoverload(text))
+				updatename(self,self.name_ready);	
 		}
 	}
 };
@@ -784,8 +807,8 @@ void () afk_name =
 			tm = redify(tm);
 		text = sprintf("%s %sm", text, tm);
 	}
-	updatenameoverload(text);
-	updatename(self,self.name_ready);
+	if (updatenameoverload(text))
+		updatename(self,self.name_ready);
 };
 
 void () dead_name =
@@ -799,8 +822,8 @@ void () dead_name =
 	}
 		
 	text = "\bdead";
-	updatenameoverload(text);
-	updatename(self,self.name_ready);
+	if (updatenameoverload(text))
+		updatename(self,self.name_ready);
 };
 
 void (string s) changelevel =
@@ -2822,6 +2845,19 @@ float(string a, string b) utils_str_eq =
 // Publish the observer mode ("*observer" and legacy "observer") and target.
 void(entity player, string mode, string observing) utils_set_observer_infokeys =
 {
+    if (player.obs_infokey_mode_cached && player.obs_infokey_target_cached
+        && utils_str_eq(player.obs_infokey_mode_cached, mode)
+        && utils_str_eq(player.obs_infokey_target_cached, observing))
+        return;
+
+    if (player.obs_infokey_mode_cached)
+        strunzone(player.obs_infokey_mode_cached);
+    player.obs_infokey_mode_cached = strzone(mode);
+
+    if (player.obs_infokey_target_cached)
+        strunzone(player.obs_infokey_target_cached);
+    player.obs_infokey_target_cached = strzone(observing);
+
     forceinfokey(player, "*observer", mode);
     forceinfokey(player, "observer", mode);
     forceinfokey(player, "observing", observing);

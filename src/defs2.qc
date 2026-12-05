@@ -1305,4 +1305,5 @@ float observer_teleport_cache_ready;
 .float hh_infokey_synced;
 .string obs_infokey_mode_cached;
 .string obs_infokey_target_cached;
+void(entity receiver) utils_sync_name_overlays_to;
 float g1v1_quad_alpha_cached;

@@ -223,7 +223,6 @@ void() utils_update_server_time;
 float(string a, string b) utils_str_eq;
 float(string s) utils_semver_to_code;
 void() utils_dedupe_disconnect_log;
-void() utils_namewatch_think;
 void() utils_refresh_overlay_if_renamed;
 void() match_refresh_spawn_markers;
 void(void () dofunc) utils_do_match_spawns;
@@ -1035,8 +1034,6 @@ void () clanring_init_world =
     utils_make_scheduled_event(StartRuneSpawnStart, 2);
     // fix the start teleport bug
     utils_make_scheduled_event(clanring_remove_start_teleport, 3);
-    // keep name overlays in sync if players rename mid-status (AFK/Ready/etc)
-    utils_make_scheduled_event(utils_namewatch_think, 1);
 
     // Keep legacy mod token for older QSS-M clients and publish a human-facing name separately.
     forceinfokey(world, "mod", clanring_version_info);
@@ -1532,6 +1529,7 @@ void () clanring_init_think =
 //
 void () clanring_show_mode =
 {
+    utils_sync_name_overlays_to(self.owner);
     sprint2(self.owner, clanring_version, "\n");
     if (clanring_playmode & CLANRING_MATCH_MODE)
     {
@@ -3534,18 +3532,27 @@ void () clanring_periodic_checks =
 		// Keep any pending restore name (typing) in sync with the new netname
 		if (self.name_before_typing)
 		{
+			local string nbt_new;
+			local float nbt_len;
+
+			// Keep a saved status suffix (dead/waiting/Ready...) so closing
+			// chat restores the label under the new name, not the bare name.
+			nbt_len = strlen(self.name_before_typing);
+			if (self.had_ready_before_typing && (nbt_len > 16))
+				nbt_new = strcat(strpad(16, substring(self.netname, 0, 15)),
+					substring(self.name_before_typing, 16, nbt_len - 16));
+			else
+				nbt_new = self.netname;
 			strunzone(self.name_before_typing);
-			self.name_before_typing = strzone(self.netname);
+			self.name_before_typing = strzone(nbt_new);
 		}
 
-		// If we're not showing a typing banner, push the new name/overlay now
-		if (!(self.style & CLANRING_TYPING_CLIENT))
-		{
-			if (self.name_ready)
-				utils_refresh_overlay_if_renamed();
-			else
-				updatename(self, self.netname);
-		}
+		// Re-push the active overlay (Ready/AFK/typing/...) under the new name;
+		// the engine's rename broadcast replaced it with the raw netname.
+		if (self.name_ready)
+			utils_refresh_overlay_if_renamed();
+		else if (!(self.style & CLANRING_TYPING_CLIENT))
+			updatename(self, self.netname);
 
 		if (self.oldname)
 			strunzone(self.oldname);
@@ -3627,9 +3634,7 @@ void () clanring_periodic_checks =
         {
             if (self.style & CLANRING_CONNECTED)
             {
-                if (self.style & CLANRING_AFK_CLIENT)
-                    afk_name();
-                else if (!(self.style & CLANRING_TYPING_CLIENT))
+                if (!(self.style & CLANRING_AFK_CLIENT) && !(self.style & CLANRING_TYPING_CLIENT))
                     ready_name();
             }
         }

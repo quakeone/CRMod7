@@ -3270,6 +3270,9 @@ void() ClientDisconnect =
     // Clean up zoned strings to prevent memory leaks
     if (self.name_ready) { strunzone(self.name_ready); self.name_ready = string_null; }
     if (self.name_before_typing) { strunzone(self.name_before_typing); self.name_before_typing = string_null; }
+    if (self.obs_infokey_mode_cached) { strunzone(self.obs_infokey_mode_cached); self.obs_infokey_mode_cached = string_null; }
+    if (self.obs_infokey_target_cached) { strunzone(self.obs_infokey_target_cached); self.obs_infokey_target_cached = string_null; }
+    self.hh_infokey_synced = FALSE;
     self.had_ready_before_typing = 0;
     self.netname	= string_null;
 };
@@ -4045,8 +4048,8 @@ void () client_afk_off =
 void () typing_name =
 {
     local string text = "\btyping\b";
-    updatenameoverload(text);
-    updatename(self, self.name_ready);
+    if (updatenameoverload(text))
+        updatename(self, self.name_ready);
 };
 
 void () client_typing_on =
