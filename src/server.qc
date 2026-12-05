@@ -457,13 +457,21 @@ void() AutoGhostQuad_Refresh =
                 utils_set_cvar("samelevel", clanring_playmode);
             }
             g1v1_quad_ghosted = (clanring_playmode & CLANRING_NO_QUAD) != 0;
+            g1v1_quad_alpha_cached = ffa_item_alpha_enabled() ? ffa_item_alpha_value() : -1;
             G1v1_UpdateQuadAlpha(g1v1_quad_ghosted);
         }
         else
         {
-            // While in 1v1, ghost state follows the NO_QUAD bit (toggled by setquad)
-            g1v1_quad_ghosted = (clanring_playmode & CLANRING_NO_QUAD) != 0;
-            G1v1_UpdateQuadAlpha(g1v1_quad_ghosted);
+            // While in 1v1, ghost state follows the NO_QUAD bit (toggled by setquad).
+            // Also refresh when the effective FFA item alpha (cr_ffa_item_alpha) changes.
+            local float want_ghosted = ((clanring_playmode & CLANRING_NO_QUAD) != 0);
+            local float want_alpha = ffa_item_alpha_enabled() ? ffa_item_alpha_value() : -1;
+            if ((want_ghosted != g1v1_quad_ghosted) || (want_alpha != g1v1_quad_alpha_cached))
+            {
+                g1v1_quad_ghosted = want_ghosted;
+                g1v1_quad_alpha_cached = want_alpha;
+                G1v1_UpdateQuadAlpha(g1v1_quad_ghosted);
+            }
         }
         return;
     }
@@ -612,8 +620,12 @@ void (float force) server_sync_pause_infokey =
     local string desired;
 
     paused = ((clanring_state & CLANRING_MATCH_PAUSED) ? TRUE : FALSE);
+    if (!force && paused == server_pause_infokey_state)
+        return;
+
     desired = (paused ? "on" : "off");
     current = infokey(world, "matchpaused");
+    server_pause_infokey_state = paused;
     if (!force && current == desired)
         return;
 
@@ -3802,6 +3814,10 @@ void () clanring_start_frame =
             
             if (time >= clanring_nextcheck2)                // CLANRING_NEXTCHECK2 every second...
             {
+                // Refresh cached physics cvars at 1Hz instead of per airborne player frame.
+                clanring_sv_nqplayerphysics = cvar("sv_nqplayerphysics");
+                clanring_nqfriction = cvar("nqfriction");
+
                 // Update persistent server time every second
                 utils_update_server_time();
                 for (entity e = world; (e = find(e, classname, "player")) != world;)    // Check if there is even an observer

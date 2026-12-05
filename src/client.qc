@@ -2785,6 +2785,47 @@ float() CountUnreadyPlayers =
 };
 
 /*
+===============================================================
+PrewarSingleUnreadyBalanced
+
+Single-pass per-frame cached check equivalent to:
+  TeamsBalancedWithMinimum(2) && CountUnreadyPlayers() == 1
+Avoids scanning all world entities twice per unready player per frame.
+===============================================================
+*/
+float() PrewarSingleUnreadyBalanced =
+{
+    local float redcount, bluecount, unreadycount;
+    local entity p;
+
+    if (prewar_glow_cache_frame == framecount)
+        return prewar_glow_cache_active;
+
+    redcount = 0;
+    bluecount = 0;
+    unreadycount = 0;
+
+    for (p = world; (p = find(p, classname, "player")); )
+    {
+        // skip dead bodies and spectators
+        if (p.health <= 0 || (p.style & CLANRING_OBSERVER))
+            continue;
+
+        if (p.team == RED)
+            redcount = redcount + 1;
+        else if (p.team == BLUE)
+            bluecount = bluecount + 1;
+
+        if (!(p.style & CLANRING_READY))
+            unreadycount = unreadycount + 1;
+    }
+
+    prewar_glow_cache_frame = framecount;
+    prewar_glow_cache_active = ((redcount >= 2) && (bluecount >= 2) && (redcount == bluecount) && (unreadycount == 1));
+    return prewar_glow_cache_active;
+};
+
+/*
 ================
 PlayerPostThink
 
@@ -2982,7 +3023,7 @@ void() PlayerPostThink =
             if (!(self.style & CLANRING_READY))
             {
                 // Only show red glow when teams are balanced AND this is the last unready player
-                if (TeamsBalancedWithMinimum(2) && CountUnreadyPlayers() == 1)
+                if (PrewarSingleUnreadyBalanced())
                 {
                     if (!(self.effects & EF_RED))
                         self.effects |= EF_RED;
@@ -3011,7 +3052,7 @@ void() PlayerPostThink =
         self.jump_flag = self.velocity_z;
 
         //Normalize bunnyhopping at all ticrates/client protocols (ie sv_nqplayerphysics 0)
-        if ((cvar("sv_nqplayerphysics") == 0) && (cvar("nqfriction")))//this works differently than 'pm_bunnyspeedcap' as it reduces the velocity over hops.
+        if ((clanring_sv_nqplayerphysics == 0) && clanring_nqfriction)//this works differently than 'pm_bunnyspeedcap' as it reduces the velocity over hops.
         {
             if ((!(self.flags & FL_BHOP))&&(time - self.jump_time < 0.2))
             {
@@ -4076,14 +4117,11 @@ void () client_typing_off =
 
 void () check_client_status =
 {
-    local string client_name;
-
     if (!(self.style & CLANRING_CONNECTED))
         return;
 
     // Only QSS-M chat status is trusted for AFK/typing detection.
-    client_name = strtolower(self.client);
-    if (client_name != "qss-m")
+    if (self.client != "QSS-M")
         return;
 
     local string chat_status = infokey(self, "chat");

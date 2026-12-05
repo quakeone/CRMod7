@@ -1286,3 +1286,23 @@ void(entity item, entity donor, float voluntary) qper_drop_origin;
 void(entity item, entity recipient, float weapon, float old_items, vector old_ammo, float old_cells) qper_transfer;
 void(entity victim, entity inflictor, entity attacker, float amount) qper_applied_damage;
 void(entity p, float duration) qper_unpause_player;
+
+// Runtime performance caches (reset on map load in worldspawn)
+float clanring_sv_nqplayerphysics;
+float clanring_nqfriction;
+float server_pause_infokey_state;
+float qper_population_next_frame_check;
+float prewar_glow_cache_frame;
+float prewar_glow_cache_active;
+entity clanring_flag_team1;
+entity clanring_flag_team2;
+entity observer_teleport_cache_head;
+float observer_teleport_cache_ready;
+.entity observer_teleport_cache_next;
+.float observer_target_check_time;
+.float hh_infokey_heads_cached;
+.float hh_infokey_value_cached;
+.float hh_infokey_synced;
+.string obs_infokey_mode_cached;
+.string obs_infokey_target_cached;
+float g1v1_quad_alpha_cached;

@@ -165,6 +165,16 @@ void() worldspawn =
     team2_lastspawn = world;
     ra_lastspawn = world;
     badstats_invalidate_walkover_cache();
+    clanring_flag_team1 = world;
+    clanring_flag_team2 = world;
+    observer_teleport_cache_head = world;
+    observer_teleport_cache_ready = FALSE;
+    server_pause_infokey_state = -1;
+    qper_population_next_frame_check = 0;
+    prewar_glow_cache_frame = -1;
+    prewar_glow_cache_active = FALSE;
+    clanring_sv_nqplayerphysics = cvar("sv_nqplayerphysics");
+    clanring_nqfriction = cvar("nqfriction");
 
 //	InternalInit();
 //	InitSearchHunk();
@@ -440,7 +450,12 @@ void() worldspawn =
 void() StartFrame =
 {
     local entity serverinactive;
-    qper_population_update();
+    if (!(mode_is_arena() || (clanring_playmode & CLANRING_PRACTICE_MODE))
+        && (time >= qper_population_next_frame_check))
+    {
+        qper_population_next_frame_check = time + 0.25;
+        qper_population_update();
+    }
     //this restarts the server after 6 hour if no one is on the server
     //it keeps the server running smooth
 
