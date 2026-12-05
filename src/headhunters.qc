@@ -92,6 +92,9 @@ void(entity player) hh_clear_head_infokeys =
 {
 	forceinfokey(player, "heads", "0");
 	forceinfokey(player, "headvalue", "0");
+	player.hh_infokey_synced = TRUE;
+	player.hh_infokey_heads_cached = 0;
+	player.hh_infokey_value_cached = 0;
 };
 
 void(entity holder) hh_broadcast_head_total =
@@ -762,15 +765,24 @@ void(entity holder) hh_refresh_holder_heads =
 
 	if (holder.classname == "player")
 	{
+		local float display_val;
+
 		carry_value = hh_current_carry_value(holder);
 		if (carry_value > holder.hh_stats_peak_value)
 			holder.hh_stats_peak_value = carry_value;
 
-		forceinfokey(holder, "heads", ftos(holder.ammo_heads));
-		if (teamplay && (holder.team > 0))
-			forceinfokey(holder, "headvalue", ftos(value));
-		else
-			forceinfokey(holder, "headvalue", ftos(hh_score_value(count)));
+		display_val = (teamplay && (holder.team > 0)) ? value : hh_score_value(count);
+		if (!holder.hh_infokey_synced || (holder.hh_infokey_heads_cached != holder.ammo_heads))
+		{
+			forceinfokey(holder, "heads", ftos(holder.ammo_heads));
+			holder.hh_infokey_heads_cached = holder.ammo_heads;
+		}
+		if (!holder.hh_infokey_synced || (holder.hh_infokey_value_cached != display_val))
+		{
+			forceinfokey(holder, "headvalue", ftos(display_val));
+			holder.hh_infokey_value_cached = display_val;
+		}
+		holder.hh_infokey_synced = TRUE;
 	}
 };
 
@@ -889,6 +901,10 @@ void(entity head) hh_hide_carried_head_visual =
 	if (head == world)
 		return;
 
+	if ((head.modelindex == 0) && (head.solid == SOLID_NOT)
+		&& (head.movetype == MOVETYPE_NONE) && (head.touch == SUB_Null))
+		return;
+
 	head.flags = 0;
 	head.movetype = MOVETYPE_NONE;
 	head.solid = SOLID_NOT;
@@ -905,6 +921,10 @@ void(entity head) hh_hide_carried_head_visual =
 void(entity head) hh_show_carried_head_visual =
 {
 	if (head == world)
+		return;
+
+	if ((head.modelindex != 0) && (head.solid == SOLID_NOT)
+		&& (head.movetype == MOVETYPE_NONE) && (head.effects & EF_NOMODELFLAGS))
 		return;
 
 	head.flags = 0;
@@ -968,7 +988,10 @@ void(entity holder) hh_update_carried_head_visuals =
 	if ((holder == world) || (holder.classname != "player"))
 		return;
 
-	hh_ensure_holder_heads(holder);
+	// Only materialize synthetic heads if ammo_heads exists without a list;
+	// normal pickups/transfers already call hh_refresh_holder_heads().
+	if ((holder.hh_head_list == world) && (holder.ammo_heads > 0))
+		hh_ensure_holder_heads(holder);
 
 	head = holder.hh_head_list;
 	if (head == world)
@@ -1706,7 +1729,10 @@ entity(entity holder) hh_pop_holder_head =
 {
 	local entity head;
 
-	hh_ensure_holder_heads(holder);
+	// Only materialize synthetic heads if ammo_heads exists without a list;
+	// normal pickups/transfers already call hh_refresh_holder_heads().
+	if ((holder.hh_head_list == world) && (holder.ammo_heads > 0))
+		hh_ensure_holder_heads(holder);
 
 	if ((holder == world) || (holder.hh_head_list == world))
 		return world;
@@ -1755,7 +1781,10 @@ void(entity holder) hh_destroy_holder_heads =
 	local entity head;
 	local entity next;
 
-	hh_ensure_holder_heads(holder);
+	// Only materialize synthetic heads if ammo_heads exists without a list;
+	// normal pickups/transfers already call hh_refresh_holder_heads().
+	if ((holder.hh_head_list == world) && (holder.ammo_heads > 0))
+		hh_ensure_holder_heads(holder);
 
 	if (holder == world)
 		return;
@@ -1819,7 +1848,10 @@ void(entity holder, vector spawn_origin, float damage) hh_release_holder_heads =
 	if (holder == world)
 		return;
 
-	hh_ensure_holder_heads(holder);
+	// Only materialize synthetic heads if ammo_heads exists without a list;
+	// normal pickups/transfers already call hh_refresh_holder_heads().
+	if ((holder.hh_head_list == world) && (holder.ammo_heads > 0))
+		hh_ensure_holder_heads(holder);
 	dropped_heads = holder.ammo_heads;
 	if ((holder.classname == "player") && (dropped_heads > 0))
 		holder.hh_stats_heads_dropped = holder.hh_stats_heads_dropped + dropped_heads;
