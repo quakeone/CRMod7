@@ -120,13 +120,27 @@ string (float t_teamcolor) get_team_letter =
 	return " ";
 };
 
+entity() ctf_get_flag_team1 =
+{
+	if ((clanring_flag_team1 == world) || wasfreed(clanring_flag_team1) || (clanring_flag_team1.classname != "item_flag_team1"))
+		clanring_flag_team1 = find(world, classname, "item_flag_team1");
+	return clanring_flag_team1;
+};
+
+entity() ctf_get_flag_team2 =
+{
+	if ((clanring_flag_team2 == world) || wasfreed(clanring_flag_team2) || (clanring_flag_team2.classname != "item_flag_team2"))
+		clanring_flag_team2 = find(world, classname, "item_flag_team2");
+	return clanring_flag_team2;
+};
+
 string() TeamCaptureFlagStatusString =
 {
 	local entity e;
 	local string s2="";
 	local string s3="";
 
-	e = find(world, classname, "item_flag_team1");
+	e = ctf_get_flag_team1();
 	if ((e.cnt == FLAG_AT_BASE))
 	{
 		s2 = "\x9D \x9E";
@@ -142,7 +156,7 @@ string() TeamCaptureFlagStatusString =
 			s2 = "\x9D\xF2\x9E";
 		}
 	}
-	e = find(world, classname, "item_flag_team2");
+	e = ctf_get_flag_team2();
 	if ((e.cnt == FLAG_AT_BASE))
 	{
 		s3 = " \x9F";
@@ -315,8 +329,8 @@ void() TeamCapturePlayerUpdate =
 	sig = status_sig_mix(sig, 0); // normal HUD branch marker
 	sig = status_sig_mix(sig, self.statstate);
 
-	flag1 = find(world, classname, "item_flag_team1");
-	flag2 = find(world, classname, "item_flag_team2");
+	flag1 = ctf_get_flag_team1();
+	flag2 = ctf_get_flag_team2();
 	if (flag1 != world)
 		sig = status_sig_mix(sig, flag1.cnt);
 	else

@@ -886,6 +886,7 @@ void() TeamCaptureFlagTouch =
 	self.solid		= SOLID_NOT;
 	self.owner		= other;
 	self.effects |= EF_NOMODELFLAGS;
+	self.nextthink	= time + sys_ticrate;
 
 	ctf_set_flag_infokey(self, "carried");
 
@@ -963,13 +964,14 @@ void() TeamCaptureFlagThink =
 	if (clanring_state & CLANRING_MATCH_PAUSED)
 		return;		
 
-	self.nextthink = (time + sys_ticrate);
-	
 	if (self.cnt == FLAG_AT_BASE)
 	{			
 		self.solid = SOLID_TRIGGER;//just to make sure		
+		self.nextthink = time + 0.2;
 		return;
 	}	
+
+	self.nextthink = (time + sys_ticrate);
 	
 	if (self.cnt == FLAG_DROPPED)
 	{
@@ -1034,14 +1036,17 @@ void() TeamCaptureFlagThink =
 	self.angles = e.angles + '0 0 -45';
 	self.origin = e.origin + '0 0 -16' - f*v + v_right * 22;
 	
-	if (self.mdl == "progs/flag.mdl")		
-	{			
-		setsize (self, '-16 -16 0', '16 16 74');
-	}
-	else 
+	if ((self.maxs_x < 16) || (self.maxs_y < 16))
 	{
-		setsize(self, '-16 -16 -24', '16 16 32');
-	}		
+		if (self.mdl == "progs/flag.mdl")		
+		{			
+			setsize (self, '-16 -16 0', '16 16 74');
+		}
+		else 
+		{
+			setsize(self, '-16 -16 -24', '16 16 32');
+		}		
+	}
 	setorigin(self, self.origin);	//required
 	self.nextthink = (time + sys_ticrate);
 };
@@ -1052,8 +1057,8 @@ void() TeamFlagStatusReport =
 {
 	local entity flag1, flag2, p;
 
-	flag1 = find(world, classname, "item_flag_team1");
-	flag2 = find(world, classname, "item_flag_team2");
+	flag1 = ctf_get_flag_team1();
+	flag2 = ctf_get_flag_team2();
 	
 	if ((self.team != RED) && (!(self.style & CLANRING_OBSERVER)))
 	{
