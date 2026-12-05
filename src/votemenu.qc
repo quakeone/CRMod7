@@ -231,8 +231,6 @@ void () VoteMenu_Print =
 	{
 		pqc_match_time (0, (floor(intermission_exittime - time)));
 
-		centerprint(self, VOTE_MENU_TEXTLINE[0], VOTE_MENU_TEXTLINE[1], VOTE_MENU_TEXTLINE[2], VOTE_MENU_TEXTLINE[3], VOTE_MENU_TEXTLINE[4], VOTE_MENU_TEXTLINE[5], VOTE_MENU_TEXTLINE[6]);
-
 		displayed_vote = self.map_vote_slot;
 		if (VoteIP_Mode() == VOTE_IP_MODE_ENFORCE && displayed_vote)
 		{
@@ -257,6 +255,9 @@ void () VoteMenu_Print =
 				break;
 			case 5:
 				centerprint(self, VOTE_MENU_TEXTLINE[0], VOTE_MENU_TEXTLINE[1], VOTE_MENU_TEXTLINE[2], VOTE_MENU_TEXTLINE[3], VOTE_MENU_TEXTLINE[4], VOTE_MENU_TEXTLINE[11], VOTE_MENU_TEXTLINE[6]);
+				break;
+			default:
+				centerprint(self, VOTE_MENU_TEXTLINE[0], VOTE_MENU_TEXTLINE[1], VOTE_MENU_TEXTLINE[2], VOTE_MENU_TEXTLINE[3], VOTE_MENU_TEXTLINE[4], VOTE_MENU_TEXTLINE[5], VOTE_MENU_TEXTLINE[6]);
 				break;
 		}
 		self.centerTime = time + 1;

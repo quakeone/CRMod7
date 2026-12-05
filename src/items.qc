@@ -2461,7 +2461,7 @@ void() DropBackpack =
         }
     }
 
-	if (deathmatch == 1)
+	if ((deathmatch == 1) && ((item.items == IT_ROCKET_LAUNCHER) || (item.items == IT_LIGHTNING)))
 		item.customizeentityforclient = backpack_customizeentityforclient;
 
 	if (item.items == IT_AXE)
