@@ -208,7 +208,7 @@ float(entity client, float ballot_kind) VoteIP_ClientHasBallot =
 	}
 
 	if (ballot_kind == VOTE_BALLOT_MAP)
-		return (client.map_vote_slot >= 1 && client.map_vote_slot <= 5);
+		return (client.map_vote_slot >= 1 && client.map_vote_slot <= VOTE_MENU_TOTAL_SLOTS);
 
 	return FALSE;
 };
@@ -453,7 +453,7 @@ void() VoteMap_Recount =
 	local entity client, owner;
 	local float i, mode, slot;
 
-	for (i = 0; i < 6; i = i + 1)
+	for (i = 0; i <= VOTE_MENU_TOTAL_SLOTS; i = i + 1)
 		map_choices[i] = 0;
 
 	mode = VoteIP_Mode();
@@ -472,7 +472,7 @@ void() VoteMap_Recount =
 		if (owner != world)
 		{
 			slot = owner.map_vote_slot;
-			if (slot >= 1 && slot <= 5)
+			if (slot >= 1 && slot <= VOTE_MENU_TOTAL_SLOTS)
 				map_choices[slot] = map_choices[slot] + 1;
 		}
 
@@ -485,7 +485,7 @@ void() VoteMap_ResetBallots =
 	local entity client;
 	local float i;
 
-	for (i = 0; i < 6; i = i + 1)
+	for (i = 0; i <= VOTE_MENU_TOTAL_SLOTS; i = i + 1)
 		map_choices[i] = 0;
 
 	client = find(world, classname, "player");
@@ -517,7 +517,7 @@ float() VoteMap_HasMajority =
 		return FALSE;
 
 	majority = VoteIP_MajorityNeeded(eligible_count);
-	for (slot = 1; slot <= 5; slot = slot + 1)
+	for (slot = 1; slot <= VOTE_MENU_TOTAL_SLOTS; slot = slot + 1)
 	{
 		if (map_choices[slot] >= majority)
 			return TRUE;

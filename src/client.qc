@@ -380,7 +380,7 @@ void() IntermissionThink =
     if ((self.client != "QSS-M") && (self.button0 || self.button2)) // Jump or fire to wake up on clients without chat status sync
         client_afk_off();
 
-	if ((self.impulse > 0) && (self.impulse < 6))
+	if ((self.impulse > 0) && (self.impulse <= VOTE_MENU_TOTAL_SLOTS))
 	{
 		selected_slot = self.impulse;
 
@@ -403,8 +403,7 @@ void() IntermissionThink =
 		// Set cooldown after first cycle: when removing/changing OR re-voting after removal
 		if (self.map_vote_slot || self.next_vote_time)
 			self.next_vote_time = time + VOTE_MAP_CHANGE_COOLDOWN;
-		tokenize(vote_map_choices[selected_slot]);
-		map_name = strzone(argv(0));
+		map_name = strzone(VoteMenu_ChoiceLabel(selected_slot));
 
 		if (self.map_vote_slot && self.map_vote_slot == selected_slot)
 		{
@@ -427,15 +426,14 @@ void() IntermissionThink =
 			strunzone(map_name);
 			self.impulse = 0;
 			self.centerTime = 0;	//Update now.
-			centerprint(self, VOTE_MENU_TEXTLINE[0], VOTE_MENU_TEXTLINE[1], VOTE_MENU_TEXTLINE[2], VOTE_MENU_TEXTLINE[3], VOTE_MENU_TEXTLINE[4], VOTE_MENU_TEXTLINE[5], VOTE_MENU_TEXTLINE[6]);
+			VoteMenu_Centerprint(0);
 			return;
 		}
 
 		if (self.map_vote_slot && self.map_vote_slot != selected_slot)
 		{
 			previous_slot = self.map_vote_slot;
-			tokenize(vote_map_choices[previous_slot]);
-			previous_map_name = strzone(argv(0));
+			previous_map_name = strzone(VoteMenu_ChoiceLabel(previous_slot));
 			self.map_vote_slot = 0;
 			VoteMap_Recount();
 			needed = VoteMap_VotesNeeded(previous_slot);
@@ -446,7 +444,7 @@ void() IntermissionThink =
 				bprint(sprintf("%s \bREMOVED\b their vote for %s (Vote passed)\n",
 					self.netname, previous_map_name));
 
-			centerprint(self, VOTE_MENU_TEXTLINE[0], VOTE_MENU_TEXTLINE[1], VOTE_MENU_TEXTLINE[2], VOTE_MENU_TEXTLINE[3], VOTE_MENU_TEXTLINE[4], VOTE_MENU_TEXTLINE[5], VOTE_MENU_TEXTLINE[6]);
+			VoteMenu_Centerprint(0);
 			strunzone(previous_map_name);
 		}
 

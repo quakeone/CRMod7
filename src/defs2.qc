@@ -627,7 +627,7 @@ float   VIEWPVS_WATER = 1;	// entities seen through water
 float   VIEWPVS_SLIME = 2;
 float   VIEWPVS_LAVA  = 4;
 .float 	vote;    //client flag that holds their vote
-.float  map_vote_slot; // dedicated intermission ballot (1..5); do not reuse warp_map
+.float  map_vote_slot; // dedicated intermission ballot (1..7); do not reuse warp_map
 .float  vote_ip_notice_until; // per-client duplicate-IP warning/log cooldown
 .float  vote_ip_hash;
 .float  vote_ip_hash2;
@@ -800,9 +800,13 @@ float(entity spot) ra_spawn_matches_submap;
 .float softangle; // parse-only spotlight metadata used by some Alkaline maps
 
 string warpmenutop[WARP_CATEGORY_SIZE]; // Customizable map categories for the warp menu contents.
-string vote_map_choices[6];
+float VOTE_MENU_MAP_SLOTS   = 5; // slots 1..5: listed map choices from rotation
+float VOTE_MENU_SLOT_REPLAY = 6; // slot 6: replay current map
+float VOTE_MENU_SLOT_RANDOM = 7; // slot 7: random map not in the selection menu
+float VOTE_MENU_TOTAL_SLOTS = 7;
+string vote_map_choices[8];
 
-float map_choices[6];
+float map_choices[8];
 
 string default_nextmap;
 

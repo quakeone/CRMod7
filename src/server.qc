@@ -3972,12 +3972,13 @@ void () clanring_start_frame =
                 string temp = "";
                 float winner = 1;            // default to slot 1 ("nextmap")
                 float best = -1;             // reset every round
+                float replay_won = FALSE;
 
                 // Rebuild from connected client state so removed/disconnected
                 // ballots and runtime cvar changes cannot leave phantom totals.
                 VoteMap_Recount();
 
-                for (float i = 1; i <= 5; i++)
+                for (float i = 1; i <= VOTE_MENU_TOTAL_SLOTS; i++)
                 {
                     if (map_choices[i] >= best)  // >= maintains "last wins" tie behavior
                     {
@@ -3990,35 +3991,49 @@ void () clanring_start_frame =
                 if (best <= 0)
                     winner = 1;
 
-                temp = vote_map_choices[winner];
-
-                // Fallback chain
-                if (!temp || temp == "")
-                    temp = vote_map_choices[1];
-                if (!temp || temp == "")
-                    temp = default_nextmap;
-
-                tokenize(temp);
-
                 if (nextmap != "")
                     strunzone(nextmap);
 
-                // Validate against your warp list
-                if (!(found_in_warp_list(argv(0))))
-                    nextmap = strzone(default_nextmap);
+                if (winner == VOTE_MENU_SLOT_REPLAY)
+                {
+                    replay_won = TRUE;
+                    temp = clanring_current_mapname();
+                    if (!temp || temp == "")
+                        temp = default_nextmap;
+                    nextmap = strzone(temp);
+                }
                 else
-                    nextmap = strzone(argv(0));
+                {
+                    if (winner == VOTE_MENU_SLOT_RANDOM)
+                        temp = VoteMenu_PickRandomUnlistedMap();
+                    else
+                        temp = vote_map_choices[winner];
+
+                    // Fallback chain
+                    if (!temp || temp == "")
+                        temp = vote_map_choices[1];
+                    if (!temp || temp == "")
+                        temp = default_nextmap;
+
+                    tokenize(temp);
+
+                    // Validate against your warp list
+                    if (!(found_in_warp_list(argv(0))))
+                        nextmap = strzone(default_nextmap);
+                    else
+                        nextmap = strzone(argv(0));
+                }
 
                 // Final safety + optional file existence guard
                 if (!nextmap || nextmap == "")
                     nextmap = strzone(default_nextmap);
 
-                // Never replay the map that just ended. The menu generator
-                // already excludes it, but keep this final guard for stale or
-                // malformed vote data and for the no-vote fallback path.
-                if (VoteMenu_IsCurrentMap(nextmap))
+                // Never accidentally replay the map that just ended unless
+                // players explicitly voted to replay it. Keep this guard for
+                // stale or malformed vote data and for the no-vote fallback path.
+                if (!replay_won && VoteMenu_IsCurrentMap(nextmap))
                 {
-                    for (float j = 1; j <= 5; j++)
+                    for (float j = 1; j <= VOTE_MENU_MAP_SLOTS; j++)
                     {
                         if (!vote_map_choices[j] || vote_map_choices[j] == ""
                             || VoteMenu_IsCurrentMap(vote_map_choices[j]))
@@ -4054,6 +4069,11 @@ void () clanring_start_frame =
                         }
                     }
                 }
+
+                if (replay_won)
+                    bprint(sprintf("Replaying %s\n", nextmap));
+                else if (winner == VOTE_MENU_SLOT_RANDOM)
+                    bprint(sprintf("Random map selected: %s\n", nextmap));
 
                 VoteMenu_Cleanup();
                 // V O T E M E N U   C H E C K   M A J O R I T Y -- end

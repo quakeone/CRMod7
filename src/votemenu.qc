@@ -4,7 +4,8 @@
     ---------------------------------------------------
 */
 
-string VOTE_MENU_TEXTLINE[12];
+string VOTE_MENU_TEXTLINE[16];
+string VOTE_MENU_SCREEN[8];
 
 //
 // V o t e M e n u  G e t  M a p   b y   N a m e
@@ -52,6 +53,42 @@ string(string choice, float name_width) VoteMenu_FormatDisplayChoice =
     return sprintf("%s %s", strpad(name_width, name), strpad(21, title));
 };
 
+string(string keyword, string label, float name_width) VoteMenu_FormatSpecialRow =
+{
+    return sprintf("%s %s",
+        strpad(name_width, keyword),
+        redify(strpad(21, substring(label, 0, 21))));
+};
+
+string(float slot) VoteMenu_SlotDigit =
+{
+    switch (slot)
+    {
+        case 1: return "\1";
+        case 2: return "\2";
+        case 3: return "\3";
+        case 4: return "\4";
+        case 5: return "\5";
+        case 6: return "\6";
+        case 7: return "\7";
+    }
+    return " ";
+};
+
+string(float slot) VoteMenu_ChoiceLabel =
+{
+    if (slot == VOTE_MENU_SLOT_REPLAY)
+        return sprintf("replay (%s)", clanring_current_mapname());
+    if (slot == VOTE_MENU_SLOT_RANDOM)
+        return "a random map";
+    if (slot >= 1 && slot <= VOTE_MENU_MAP_SLOTS && vote_map_choices[slot] != "")
+    {
+        tokenize(vote_map_choices[slot]);
+        return argv(0);
+    }
+    return "";
+};
+
 float(string choice) VoteMenu_IsCurrentMap =
 {
     if (!choice || choice == "")
@@ -61,9 +98,98 @@ float(string choice) VoteMenu_IsCurrentMap =
     return !strcasecmp(argv(0), clanring_current_mapname());
 };
 
+float(string choice) VoteMenu_IsInMenu =
+{
+    local string map_token;
+    local float i;
+
+    if (!choice || choice == "")
+        return FALSE;
+
+    tokenize(choice);
+    if (argv(0) == "")
+        return FALSE;
+
+    map_token = strzone(argv(0));
+    for (i = 1; i <= VOTE_MENU_MAP_SLOTS; i++)
+    {
+        if (!vote_map_choices[i] || vote_map_choices[i] == "")
+            continue;
+
+        tokenize(vote_map_choices[i]);
+        if (!strcasecmp(argv(0), map_token))
+        {
+            strunzone(map_token);
+            return TRUE;
+        }
+    }
+
+    strunzone(map_token);
+    return FALSE;
+};
+
+// Pick a random map from the active rotation that is neither the current map
+// nor one of the listed menu choices. Falls back to any listed non-current map
+// for unusually short rotations, and finally default_nextmap.
+string() VoteMenu_PickRandomUnlistedMap =
+{
+    local float k, eligible_count = 0, chosen_index = 0;
+    local string candidate;
+
+    for (k = 1; k <= clanring_lastcount; k++)
+    {
+        if (!levels[k] || levels[k] == ""
+            || VoteMenu_IsCurrentMap(levels[k])
+            || VoteMenu_IsInMenu(levels[k]))
+            continue;
+
+        tokenize(levels[k]);
+        candidate = argv(0);
+        if (!candidate || candidate == "" || !found_in_warp_list(candidate))
+            continue;
+
+        eligible_count++;
+        if (floor(random() * eligible_count) == 0)
+            chosen_index = k;
+    }
+
+    if (chosen_index)
+    {
+        tokenize(levels[chosen_index]);
+        return sprintf("%s", argv(0));
+    }
+
+    eligible_count = 0;
+    for (k = 1; k <= VOTE_MENU_MAP_SLOTS; k++)
+    {
+        if (!vote_map_choices[k] || vote_map_choices[k] == ""
+            || VoteMenu_IsCurrentMap(vote_map_choices[k]))
+            continue;
+
+        tokenize(vote_map_choices[k]);
+        candidate = argv(0);
+        if (!candidate || candidate == "" || !found_in_warp_list(candidate))
+            continue;
+
+        eligible_count++;
+        if (floor(random() * eligible_count) == 0)
+            chosen_index = k;
+    }
+
+    if (chosen_index)
+    {
+        tokenize(vote_map_choices[chosen_index]);
+        return sprintf("%s", argv(0));
+    }
+
+    return default_nextmap;
+};
+
 void() VoteMenu_Cleanup =
 {
-	for (float i = 1; i <= 5; i++)
+	local float i;
+
+	for (i = 1; i <= VOTE_MENU_TOTAL_SLOTS; i++)
 	{
 		if (vote_map_choices[i] != "")
 			strunzone(vote_map_choices[i]);
@@ -73,11 +199,18 @@ void() VoteMenu_Cleanup =
 			strunzone(VOTE_MENU_TEXTLINE[i]);
 		VOTE_MENU_TEXTLINE[i] = "";
 
-		if (VOTE_MENU_TEXTLINE[i + 6] != "")
-			strunzone(VOTE_MENU_TEXTLINE[i + 6]);
-		VOTE_MENU_TEXTLINE[i + 6] = "";
+		if (VOTE_MENU_TEXTLINE[i + 8] != "")
+			strunzone(VOTE_MENU_TEXTLINE[i + 8]);
+		VOTE_MENU_TEXTLINE[i + 8] = "";
 	}
-}
+
+	for (i = 0; i <= VOTE_MENU_TOTAL_SLOTS; i++)
+	{
+		if (VOTE_MENU_SCREEN[i] != "")
+			strunzone(VOTE_MENU_SCREEN[i]);
+		VOTE_MENU_SCREEN[i] = "";
+	}
+};
 
 //
 //	V O T E   M E N U   I N I T
@@ -124,7 +257,7 @@ float () VoteMenu_Init =
     vote_map_choices[1] = strzone(nextmap_textline[1]);
     usedIndices[1] = nextlevel;
 
-    for (float j = 2; j < 6; j++)
+    for (float j = 2; j <= VOTE_MENU_MAP_SLOTS; j++)
     {
         index = floor(random() * clanring_lastcount) + 1;
 
@@ -176,45 +309,72 @@ float () VoteMenu_Init =
         canUse = FALSE;
     }
 
+    string cur_map = clanring_current_mapname();
+    if (cur_map != "")
+        vote_map_choices[VOTE_MENU_SLOT_REPLAY] = strzone(VoteMenu_FormatMapChoice(cur_map));
+    else
+        vote_map_choices[VOTE_MENU_SLOT_REPLAY] = "";
+    vote_map_choices[VOTE_MENU_SLOT_RANDOM] = strzone("random");
+
 	VOTE_MENU_TEXTLINE[0] = "\(\=\=\=\=\=\= Vote for the Next Map \=\=\=\=\=\=\)\n\n\n";
-	VOTE_MENU_TEXTLINE[1] = "\1 A\n\n";
-	VOTE_MENU_TEXTLINE[2] = "\2 A\n\n";
-	VOTE_MENU_TEXTLINE[3] = "\3 A\n\n";
-	VOTE_MENU_TEXTLINE[4] = "\4 A\n\n";
-	VOTE_MENU_TEXTLINE[5] = "\5 A\n\n";
-	VOTE_MENU_TEXTLINE[6] = "\n\n";
+	VOTE_MENU_TEXTLINE[8] = "\n\n";
 
     // Centerprint centers each line separately. Use one name-column width
-    // for all five rows so long seasonal tokens cannot shift either column.
-    for (float slot = 1; slot <= 5; slot++)
+    // for all rows so long seasonal tokens cannot shift either column.
+    for (float slot = 1; slot <= VOTE_MENU_MAP_SLOTS; slot++)
     {
         tokenize(vote_map_choices[slot]);
         name_width = max(name_width, strlen(argv(0)));
     }
-    for (float slot = 1; slot <= 5; slot++)
+
+    // Zone each row and its redified highlight inside the loop so peak
+    // tempstring usage stays well within DP_QC_MULTIPLETEMPSTRINGS limits.
+    for (float slot = 1; slot <= VOTE_MENU_TOTAL_SLOTS; slot++)
     {
-        VOTE_MENU_TEXTLINE[slot] = strreplace("A",
-            VoteMenu_FormatDisplayChoice(vote_map_choices[slot], name_width),
-            VOTE_MENU_TEXTLINE[slot]);
-        VOTE_MENU_TEXTLINE[slot + 6] = redify(VOTE_MENU_TEXTLINE[slot]);
+        string display;
+
+        if (slot <= VOTE_MENU_MAP_SLOTS)
+            display = VoteMenu_FormatDisplayChoice(vote_map_choices[slot], name_width);
+        else if (slot == VOTE_MENU_SLOT_REPLAY)
+            display = VoteMenu_FormatSpecialRow("replay", "Replay Current Map", name_width);
+        else
+            display = VoteMenu_FormatSpecialRow("random", "Random Unlisted Map", name_width);
+
+        VOTE_MENU_TEXTLINE[slot] = strzone(sprintf("%s %s\n\n", VoteMenu_SlotDigit(slot), display));
+        VOTE_MENU_TEXTLINE[slot + 8] = strzone(redify(VOTE_MENU_TEXTLINE[slot]));
     }
 
-	VOTE_MENU_TEXTLINE[1] = strzone(VOTE_MENU_TEXTLINE[1]);
-	VOTE_MENU_TEXTLINE[2] = strzone(VOTE_MENU_TEXTLINE[2]);
-	VOTE_MENU_TEXTLINE[3] = strzone(VOTE_MENU_TEXTLINE[3]);
-	VOTE_MENU_TEXTLINE[4] = strzone(VOTE_MENU_TEXTLINE[4]);
-	VOTE_MENU_TEXTLINE[5] = strzone(VOTE_MENU_TEXTLINE[5]);
+    // Pre-compose each menu highlight state into a single zoned string so
+    // VoteMenu_Print bypasses centerprint's 7-string argument cap with zero
+    // runtime tempstring allocations.
+    for (float screen = 0; screen <= VOTE_MENU_TOTAL_SLOTS; screen++)
+    {
+        string row1 = (screen == 1) ? VOTE_MENU_TEXTLINE[9]  : VOTE_MENU_TEXTLINE[1];
+        string row2 = (screen == 2) ? VOTE_MENU_TEXTLINE[10] : VOTE_MENU_TEXTLINE[2];
+        string row3 = (screen == 3) ? VOTE_MENU_TEXTLINE[11] : VOTE_MENU_TEXTLINE[3];
+        string row4 = (screen == 4) ? VOTE_MENU_TEXTLINE[12] : VOTE_MENU_TEXTLINE[4];
+        string row5 = (screen == 5) ? VOTE_MENU_TEXTLINE[13] : VOTE_MENU_TEXTLINE[5];
+        string row6 = (screen == 6) ? VOTE_MENU_TEXTLINE[14] : VOTE_MENU_TEXTLINE[6];
+        string row7 = (screen == 7) ? VOTE_MENU_TEXTLINE[15] : VOTE_MENU_TEXTLINE[7];
 
-	VOTE_MENU_TEXTLINE[7]  = strzone(VOTE_MENU_TEXTLINE[7]);
-	VOTE_MENU_TEXTLINE[8]  = strzone(VOTE_MENU_TEXTLINE[8]);
-	VOTE_MENU_TEXTLINE[9]  = strzone(VOTE_MENU_TEXTLINE[9]);
-	VOTE_MENU_TEXTLINE[10] = strzone(VOTE_MENU_TEXTLINE[10]);
-	VOTE_MENU_TEXTLINE[11] = strzone(VOTE_MENU_TEXTLINE[11]);
+        VOTE_MENU_SCREEN[screen] = strzone(strcat(
+            strcat(VOTE_MENU_TEXTLINE[0], row1, row2, row3, row4, row5, row6, row7),
+            VOTE_MENU_TEXTLINE[8]));
+    }
 
     return nextlevel;
 };
 
 .float centerTime;
+
+void(float slot) VoteMenu_Centerprint =
+{
+	if (slot < 0 || slot > VOTE_MENU_TOTAL_SLOTS)
+		slot = 0;
+
+	if (VOTE_MENU_SCREEN[slot] != "")
+		centerprint(self, VOTE_MENU_SCREEN[slot]);
+};
 
 void () VoteMenu_Print =
 {
@@ -232,6 +392,8 @@ void () VoteMenu_Print =
 		pqc_match_time (0, (floor(intermission_exittime - time)));
 
 		displayed_vote = self.map_vote_slot;
+		if (displayed_vote < 0 || displayed_vote > VOTE_MENU_TOTAL_SLOTS)
+			displayed_vote = 0;
 		if (VoteIP_Mode() == VOTE_IP_MODE_ENFORCE && displayed_vote)
 		{
 			ballot_owner = VoteIP_FindBallotOwner(self, VOTE_BALLOT_MAP);
@@ -239,29 +401,9 @@ void () VoteMenu_Print =
 				displayed_vote = 0;
 		}
 
-		switch (displayed_vote)
-		{
-			case 1:
-				centerprint(self, VOTE_MENU_TEXTLINE[0], VOTE_MENU_TEXTLINE[7], VOTE_MENU_TEXTLINE[2], VOTE_MENU_TEXTLINE[3], VOTE_MENU_TEXTLINE[4], VOTE_MENU_TEXTLINE[5], VOTE_MENU_TEXTLINE[6]);
-				break;
-			case 2:
-				centerprint(self, VOTE_MENU_TEXTLINE[0], VOTE_MENU_TEXTLINE[1], VOTE_MENU_TEXTLINE[8], VOTE_MENU_TEXTLINE[3], VOTE_MENU_TEXTLINE[4], VOTE_MENU_TEXTLINE[5], VOTE_MENU_TEXTLINE[6]);
-				break;
-			case 3:
-				centerprint(self, VOTE_MENU_TEXTLINE[0], VOTE_MENU_TEXTLINE[1], VOTE_MENU_TEXTLINE[2], VOTE_MENU_TEXTLINE[9], VOTE_MENU_TEXTLINE[4], VOTE_MENU_TEXTLINE[5], VOTE_MENU_TEXTLINE[6]);
-				break;
-			case 4:
-				centerprint(self, VOTE_MENU_TEXTLINE[0], VOTE_MENU_TEXTLINE[1], VOTE_MENU_TEXTLINE[2], VOTE_MENU_TEXTLINE[3], VOTE_MENU_TEXTLINE[10], VOTE_MENU_TEXTLINE[5], VOTE_MENU_TEXTLINE[6]);
-				break;
-			case 5:
-				centerprint(self, VOTE_MENU_TEXTLINE[0], VOTE_MENU_TEXTLINE[1], VOTE_MENU_TEXTLINE[2], VOTE_MENU_TEXTLINE[3], VOTE_MENU_TEXTLINE[4], VOTE_MENU_TEXTLINE[11], VOTE_MENU_TEXTLINE[6]);
-				break;
-			default:
-				centerprint(self, VOTE_MENU_TEXTLINE[0], VOTE_MENU_TEXTLINE[1], VOTE_MENU_TEXTLINE[2], VOTE_MENU_TEXTLINE[3], VOTE_MENU_TEXTLINE[4], VOTE_MENU_TEXTLINE[5], VOTE_MENU_TEXTLINE[6]);
-				break;
-		}
+		VoteMenu_Centerprint(displayed_vote);
 		self.centerTime = time + 1;
 	}
-}
+};
 
 //eof
