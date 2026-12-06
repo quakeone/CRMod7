@@ -43,21 +43,31 @@ string(string maparg) VoteMenu_FormatMapChoice =
 };
 
 // Display columns are independent of the stored choice/changelevel token.
-string(string choice, float name_width) VoteMenu_FormatDisplayChoice =
+// Look up the full title from warpmap so short BSP names can give col 2 more
+// than the 21-char default stored in levels[].
+string(string choice, float name_width, float title_width) VoteMenu_FormatDisplayChoice =
 {
     string name, title;
 
     tokenize(choice);
     name = argv(0);
-    title = strtrim(substring(choice, strlen(name), strlen(choice)));
-    return sprintf("%s %s", strpad(name_width, name), strpad(21, title));
+    title = VoteMenu_get_map_by_name(name);
+    if (title != "" && title != "error" && title != "Error")
+        title = redify(strpad(title_width, substring(strtrim(title), 0, title_width)));
+    else
+    {
+        title = strtrim(substring(choice, strlen(name), strlen(choice)));
+        title = strpad(title_width, substring(title, 0, title_width));
+    }
+
+    return sprintf("%s  %s", strpad(name_width, name), title);
 };
 
-string(string keyword, string label, float name_width) VoteMenu_FormatSpecialRow =
+string(string keyword, string label, float name_width, float title_width) VoteMenu_FormatSpecialRow =
 {
-    return sprintf("%s %s",
+    return sprintf("%s  %s",
         strpad(name_width, keyword),
-        redify(strpad(21, substring(label, 0, 21))));
+        redify(strpad(title_width, substring(label, 0, title_width))));
 };
 
 string(float slot) VoteMenu_SlotDigit =
@@ -222,7 +232,7 @@ float () VoteMenu_Init =
     string nextmap_textline[6];
     float usedIndices[6];
     float nextlevel, index = 1, canUse = FALSE, show_console_info;
-    float name_width = 16;
+    float name_width = 6, title_width = 21;
 
     // Reinitialization can happen when a player repeatedly advances an active
     // nextmap vote. Release the previous menu before replacing its strings.
@@ -319,13 +329,16 @@ float () VoteMenu_Init =
 	VOTE_MENU_TEXTLINE[0] = "\(\=\=\=\=\=\= Vote for the Next Map \=\=\=\=\=\=\)\n\n\n";
 	VOTE_MENU_TEXTLINE[8] = "\n\n";
 
-    // Centerprint centers each line separately. Use one name-column width
-    // for all rows so long seasonal tokens cannot shift either column.
+    // Centerprint centers each line separately. Size col 1 dynamically from
+    // the longest label on the menu (at least 6 for "replay"/"random") and
+    // give any leftover width within Quake's 40-char line budget to col 2.
+    name_width = 6;
     for (float slot = 1; slot <= VOTE_MENU_MAP_SLOTS; slot++)
     {
         tokenize(vote_map_choices[slot]);
         name_width = max(name_width, strlen(argv(0)));
     }
+    title_width = max(21, 36 - name_width);
 
     // Zone each row and its redified highlight inside the loop so peak
     // tempstring usage stays well within DP_QC_MULTIPLETEMPSTRINGS limits.
@@ -334,11 +347,11 @@ float () VoteMenu_Init =
         string display;
 
         if (slot <= VOTE_MENU_MAP_SLOTS)
-            display = VoteMenu_FormatDisplayChoice(vote_map_choices[slot], name_width);
+            display = VoteMenu_FormatDisplayChoice(vote_map_choices[slot], name_width, title_width);
         else if (slot == VOTE_MENU_SLOT_REPLAY)
-            display = VoteMenu_FormatSpecialRow("replay", "Replay Current Map", name_width);
+            display = VoteMenu_FormatSpecialRow("replay", "Replay Current Map", name_width, title_width);
         else
-            display = VoteMenu_FormatSpecialRow("random", "Random Unlisted Map", name_width);
+            display = VoteMenu_FormatSpecialRow("random", "Random Unlisted Map", name_width, title_width);
 
         VOTE_MENU_TEXTLINE[slot] = strzone(sprintf("%s %s\n\n", VoteMenu_SlotDigit(slot), display));
         VOTE_MENU_TEXTLINE[slot + 8] = strzone(redify(VOTE_MENU_TEXTLINE[slot]));
