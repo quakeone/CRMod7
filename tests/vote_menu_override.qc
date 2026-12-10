@@ -240,6 +240,34 @@ void() worldspawn =
     vote_menu_assert(argv(0) == "big1" && clanring_level == 3 && cvar("scratch1") == 3,
         "intermission rebuild advances the rotation from the original index");
 
+    // Mid-match: players join after map load, and nextmap follows them when
+    // it is shown. Back down to 2 players, it returns to the small map.
+    strunzone(nextmap);
+    VoteMenu_Cleanup();
+    vote_menu_set_active(0);
+    clanring_level = 1;
+    clanring_level = VoteMenu_Init();
+    tokenize(vote_map_choices[1]);
+    nextmap = strzone(argv(0));
+    clanring_level++;
+    vote_menu_set_active(8);
+    VoteMenu_RefreshNextmapLive();
+    vote_menu_assert(nextmap == "big1" && cvar("scratch1") == 3, "live refresh follows players who joined mid-match");
+    vote_menu_set_active(2);
+    VoteMenu_RefreshNextmapLive();
+    vote_menu_assert(nextmap == "small1" && cvar("scratch1") == 2, "live refresh re-picks from the original rotation index");
+
+    // Intermission and game over freeze nextmap (it may be a vote's result).
+    vote_menu_set_active(8);
+    intermission_running = 1;
+    VoteMenu_RefreshNextmapLive();
+    vote_menu_assert(nextmap == "small1", "live refresh does nothing during intermission");
+    intermission_running = 0;
+    gameover = 1;
+    VoteMenu_RefreshNextmapLive();
+    vote_menu_assert(nextmap == "small1", "live refresh does nothing after the game ends");
+    gameover = 0;
+
     // A nextmap set by something other than the ballot is left alone.
     strunzone(nextmap);
     nextmap = strzone("small3");

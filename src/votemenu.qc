@@ -553,11 +553,13 @@ float () VoteMenu_Init =
 };
 
 // The ballot is first built while the map loads, before anyone has connected,
-// so it cannot know the player count. Rebuild it when intermission starts from
-// the same rotation index, so mapsizes.cfg ranges see who actually played.
-// Mirrors the nextmap/scratch1 bookkeeping in clanring_nextlevel_config.
-void() VoteMenu_RebuildForIntermission =
+// so it cannot know the player count. Re-pick it from the same rotation index
+// for the players there now. Mirrors the nextmap/scratch1 bookkeeping in
+// clanring_nextlevel_config.
+void() VoteMenu_RefreshNextmap =
 {
+    local string previous;
+
     if (!VoteMenu_SizingActive() || clanring_lastcount < 1
         || vote_map_choices[1] == "" || nextmap == "")
         return;
@@ -567,19 +569,36 @@ void() VoteMenu_RebuildForIntermission =
     if (strcasecmp(argv(0), nextmap))
         return;
 
+    previous = nextmap;
     clanring_level = vote_menu_rotation_start;
     clanring_level = VoteMenu_Init();
     tokenize(vote_map_choices[1]);
-    strunzone(nextmap);
     nextmap = strzone(argv(0));
 
-    if (utils_show_nextmap_console_info())
-        print(sprintf("NextMap is %s.\n", nextmap));
+    if (utils_show_nextmap_console_info() && strcasecmp(previous, nextmap))
+        print(sprintf("NextMap is now %s (was %s).\n", nextmap, previous));
+    strunzone(previous);
 
     clanring_level++;
     if (clanring_level > clanring_lastcount)
         clanring_level = 1;
     utils_set_cvar("scratch1", clanring_level);
+};
+
+// Intermission: the players in the game that just ended pick the ballot.
+void() VoteMenu_RebuildForIntermission =
+{
+    VoteMenu_RefreshNextmap();
+};
+
+// During a match, before nextmap is shown or an exit vote starts, so what
+// players see is what they get. Never during intermission or after the game
+// ends: by then the ballot is fixed, and nextmap may be a vote's result.
+void() VoteMenu_RefreshNextmapLive =
+{
+    if (intermission_running || gameover)
+        return;
+    VoteMenu_RefreshNextmap();
 };
 
 .float centerTime;

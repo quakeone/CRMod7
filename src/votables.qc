@@ -1686,6 +1686,12 @@ void() votables_request_vote_exit =
 		}
 	}
 
+	// Re-pick nextmap for the players here now so the vote label (and an
+	// admin exit) uses the same map sizes the end-of-game ballot will.
+	// Skip while a vote is pending: its label already names a map.
+	if (clanring_request == world)
+		VoteMenu_RefreshNextmapLive();
+
 	if (self.style & CLANRING_ADMINISTRATOR)
 		votables_vote_exit();
 	else

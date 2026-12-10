@@ -1460,7 +1460,10 @@ void () clanring_pre_set_aliases =
     if ((clanring_playmode & CLANRING_NORMAL_MODE)
         && !(clanring_playmode & CLANRING_MATCH_MODE)
         && !(clanring_playmode & CLANRING_PRACTICE_MODE))
+    {
+        VoteMenu_RefreshNextmapLive();
         sprint(self.owner, sprintf("NextMap is %s.\n", nextmap));
+    }
     self.think = clanring_set_aliases;
     self.nextthink = time + 1;
 };
@@ -2698,7 +2701,10 @@ void () clanring_show_rules =
         sprint(self, "autoweapon\xAE\xAE\xAEon\n");
 
     if (!(clanring_playmode & CLANRING_MATCH_MODE))
+    {
+        VoteMenu_RefreshNextmapLive();
         sprint(self, "next\xAEmap\xAE\xAE\xAE\xAE\xAE",nextmap,"\n");
+    }
 
     sprint(self, "\n");
 };
