@@ -250,12 +250,19 @@ float() VoteMenu_PlayerCount =
     return n;
 };
 
+// Sizing needs ranges, and is off in Rocket Arena: only two players fight at
+// a time there, so the server's headcount says nothing about map size.
+float() VoteMenu_SizingActive =
+{
+    return vote_menu_mapsizes_loaded && !(clanring_playmode & CLANRING_RA_MODE);
+};
+
 // How many players outside its configured range a map is (0 = fits or unsized).
 float(string choice, float players) VoteMenu_MapFitDistance =
 {
     local float index;
 
-    if (!vote_menu_mapsizes_loaded || players < 1 || !choice || choice == "")
+    if (!VoteMenu_SizingActive() || players < 1 || !choice || choice == "")
         return 0;
 
     tokenize(choice);
@@ -551,7 +558,7 @@ float () VoteMenu_Init =
 // Mirrors the nextmap/scratch1 bookkeeping in clanring_nextlevel_config.
 void() VoteMenu_RebuildForIntermission =
 {
-    if (!vote_menu_mapsizes_loaded || clanring_lastcount < 1
+    if (!VoteMenu_SizingActive() || clanring_lastcount < 1
         || vote_map_choices[1] == "" || nextmap == "")
         return;
 

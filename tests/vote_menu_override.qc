@@ -264,6 +264,14 @@ void() worldspawn =
         VoteMenu_Cleanup();
     }
 
+    // Rocket Arena ignores sizes: rotation order stays untouched.
+    vote_menu_set_active(8);
+    clanring_playmode |= CLANRING_RA_MODE;
+    clanring_level = 1;
+    vote_menu_assert(VoteMenu_Init() == 1, "RA mode keeps slot 1 on the next map");
+    VoteMenu_Cleanup();
+    clanring_playmode &= ~CLANRING_RA_MODE;
+
     // No sizes loaded: the rotation order is untouched (old behavior).
     vote_menu_mapsizes_loaded = 0;
     clanring_level = 1;
