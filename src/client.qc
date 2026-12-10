@@ -484,6 +484,7 @@ void() execute_changelevel =
 	// Begin every intermission with a fresh derived ballot. This also clears
 	// any state left by an earlier menu interaction on the same client edict.
 	VoteMap_ResetBallots();
+	VoteMenu_RebuildForIntermission();
 
     // In FFA with a lone player there's nobody else to vote, so halve the
     // end-of-map vote menu wait (10s instead of 20s).

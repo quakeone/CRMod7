@@ -1228,6 +1228,8 @@ void() clanring_warp_config =
 	exec_warp_main_menu();
 	print("Loading ClanRing Configuration File: \"configs/warp.cfg\"\n");
 	exec_warp_cfg();
+	print("Loading ClanRing Configuration File: \"configs/mapsizes.cfg\"\n");
+	exec_mapsizes_cfg();
 }
 
 //desc = 0 descending false, so lowest is first

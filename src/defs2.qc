@@ -745,7 +745,8 @@ typedef struct
 	string	author; // John Romero
 	// string	type;	// CTF, DM, CA, RA, DMM4
 	// string	image;  // 'data/mapshots/mymap.tga'
-	// float	size;	// 1v1, 2v2, 4v4, 8v8
+	float	minplayers;	// configs/mapsizes.cfg; 0 = no lower bound
+	float	maxplayers;	// configs/mapsizes.cfg; 0 = no upper bound
 }servermap_t;
 
 #define WARP_CATEGORY_SIZE 50	// Change the value in server.qc: clanring_set_aliases, if you exceed 50

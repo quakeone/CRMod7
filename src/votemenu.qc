@@ -138,29 +138,177 @@ float(string choice) VoteMenu_IsInMenu =
     return FALSE;
 };
 
+//
+//  M A P   S I Z E S
+//
+//  configs/mapsizes.cfg gives each map the player range it plays well with:
+//      dm6        2  6
+//      aerowalk   2  4
+//      dm3        4  0     // 0 = no bound on that side
+//  The vote menu prefers maps whose range fits the current player count.
+//  Maps without an entry, or a missing file, are never filtered.
+//
+// Fit tiers: maps inside their range first, then maps within this many
+// players of it, then anything (so short rotations still fill the menu).
+float VOTE_MENU_FIT_SLACK = 2;
+float VOTE_MENU_FIT_ANY = 2;
+float vote_menu_mapsizes_loaded;
+float vote_menu_rotation_start;    // rotation index the current ballot was built from
+
+// Whole number 0-999, or -1 for anything else ("abc", "-2", "2.5", "").
+float(string s) VoteMenu_ParsePlayerBound =
+{
+    local float i, c, len;
+
+    len = strlen(s);
+    if (len < 1 || len > 3)
+        return -1;
+    for (i = 0; i < len; i++)
+    {
+        c = str2chr(s, i);
+        if (c < 48 || c > 57)
+            return -1;
+    }
+    return stof(s);
+};
+
+void() exec_mapsizes_cfg =
+{
+    filestream f;
+    string line, sizemap;
+    float argc, minp, maxp, index, matched, loaded = 0;
+
+    vote_menu_mapsizes_loaded = 0;
+    f = fopen("configs/mapsizes.cfg", FILE_READ);
+    if (f < 0)
+        return;
+
+    while ((line = fgets(f)))
+    {
+        argc = tokenize(line);
+        if (!argc)
+            continue;
+        sizemap = argv(0);
+        if (sizemap == "//" || sizemap == "#" || substring(sizemap, 0, 2) == "//")
+            continue;
+        if (argc < 3)
+        {
+            print(sprintf("[MapSizes] Skipping \"%s\": expected <map> <min> <max>\n", sizemap));
+            continue;
+        }
+
+        minp = VoteMenu_ParsePlayerBound(argv(1));
+        maxp = VoteMenu_ParsePlayerBound(argv(2));
+        if (minp < 0 || maxp < 0)
+        {
+            print(sprintf("[MapSizes] Skipping %s: bounds must be whole numbers (0 = none), got \"%s\" \"%s\"\n",
+                sizemap, argv(1), argv(2)));
+            continue;
+        }
+        if (minp && maxp && minp > maxp)
+        {
+            print(sprintf("[MapSizes] Skipping %s: min %g > max %g\n", sizemap, minp, maxp));
+            continue;
+        }
+
+        // A map can be listed in several warp categories; size every copy.
+        matched = FALSE;
+        for (index = 1; index < (WARP_CATEGORY_SIZE * WARP_MAPLIST_SIZE); index++)
+        {
+            if (warpmap[index].name != "" && !strcasecmp(warpmap[index].name, sizemap))
+            {
+                warpmap[index].minplayers = minp;
+                warpmap[index].maxplayers = maxp;
+                matched = TRUE;
+            }
+        }
+        if (matched)
+            loaded++;
+    }
+    fclose(f);
+
+    vote_menu_mapsizes_loaded = loaded;
+    print(sprintf("[MapSizes] Loaded player ranges for %g maps\n", loaded));
+};
+
+// Players in the game that is ending: connected, not observing, not AFK.
+// Spectators are left out so four players and six spectators is a 4-player
+// game. The ballot is rebuilt when intermission starts, before anyone moves.
+float() VoteMenu_PlayerCount =
+{
+    local entity p;
+    local float n = 0;
+
+    p = find(world, classname, "player");
+    while (p)
+    {
+        if ((p.style & CLANRING_CONNECTED)
+            && !(p.style & (CLANRING_OBSERVER | CLANRING_AFK_CLIENT)))
+            n++;
+        p = find(p, classname, "player");
+    }
+    return n;
+};
+
+// How many players outside its configured range a map is (0 = fits or unsized).
+float(string choice, float players) VoteMenu_MapFitDistance =
+{
+    local float index;
+
+    if (!vote_menu_mapsizes_loaded || players < 1 || !choice || choice == "")
+        return 0;
+
+    tokenize(choice);
+    index = found_in_warp_list(argv(0));
+    if (!index)
+        return 0;
+
+    if (warpmap[index].minplayers && players < warpmap[index].minplayers)
+        return warpmap[index].minplayers - players;
+    if (warpmap[index].maxplayers && players > warpmap[index].maxplayers)
+        return players - warpmap[index].maxplayers;
+    return 0;
+};
+
+float(string choice, float players, float tier) VoteMenu_MapFitsTier =
+{
+    if (tier >= VOTE_MENU_FIT_ANY)
+        return TRUE;
+    if (tier >= 1)
+        return VoteMenu_MapFitDistance(choice, players) <= VOTE_MENU_FIT_SLACK;
+    return VoteMenu_MapFitDistance(choice, players) == 0;
+};
+
 // Pick a random map from the active rotation that is neither the current map
 // nor one of the listed menu choices. Falls back to any listed non-current map
-// for unusually short rotations, and finally default_nextmap.
+// for unusually short rotations, and finally default_nextmap. Prefers maps
+// whose mapsizes.cfg range fits the players connected when the vote resolves.
 string() VoteMenu_PickRandomUnlistedMap =
 {
-    local float k, eligible_count = 0, chosen_index = 0;
+    local float k, tier, players, eligible_count = 0, chosen_index = 0;
     local string candidate;
 
-    for (k = 1; k <= clanring_lastcount; k++)
+    players = VoteMenu_PlayerCount();
+    for (tier = 0; tier <= VOTE_MENU_FIT_ANY && !chosen_index; tier++)
     {
-        if (!levels[k] || levels[k] == ""
-            || VoteMenu_IsCurrentMap(levels[k])
-            || VoteMenu_IsInMenu(levels[k]))
-            continue;
+        eligible_count = 0;
+        for (k = 1; k <= clanring_lastcount; k++)
+        {
+            if (!levels[k] || levels[k] == ""
+                || VoteMenu_IsCurrentMap(levels[k])
+                || VoteMenu_IsInMenu(levels[k])
+                || !VoteMenu_MapFitsTier(levels[k], players, tier))
+                continue;
 
-        tokenize(levels[k]);
-        candidate = argv(0);
-        if (!candidate || candidate == "" || !found_in_warp_list(candidate))
-            continue;
+            tokenize(levels[k]);
+            candidate = argv(0);
+            if (!candidate || candidate == "" || !found_in_warp_list(candidate))
+                continue;
 
-        eligible_count++;
-        if (floor(random() * eligible_count) == 0)
-            chosen_index = k;
+            eligible_count++;
+            if (floor(random() * eligible_count) == 0)
+                chosen_index = k;
+        }
     }
 
     if (chosen_index)
@@ -169,21 +317,27 @@ string() VoteMenu_PickRandomUnlistedMap =
         return sprintf("%s", argv(0));
     }
 
-    eligible_count = 0;
-    for (k = 1; k <= VOTE_MENU_MAP_SLOTS; k++)
+    // Short rotations: every rotation map is already listed, so reuse a listed
+    // choice, still preferring one sized for the current players.
+    for (tier = 0; tier <= VOTE_MENU_FIT_ANY && !chosen_index; tier++)
     {
-        if (!vote_map_choices[k] || vote_map_choices[k] == ""
-            || VoteMenu_IsCurrentMap(vote_map_choices[k]))
-            continue;
+        eligible_count = 0;
+        for (k = 1; k <= VOTE_MENU_MAP_SLOTS; k++)
+        {
+            if (!vote_map_choices[k] || vote_map_choices[k] == ""
+                || VoteMenu_IsCurrentMap(vote_map_choices[k])
+                || !VoteMenu_MapFitsTier(vote_map_choices[k], players, tier))
+                continue;
 
-        tokenize(vote_map_choices[k]);
-        candidate = argv(0);
-        if (!candidate || candidate == "" || !found_in_warp_list(candidate))
-            continue;
+            tokenize(vote_map_choices[k]);
+            candidate = argv(0);
+            if (!candidate || candidate == "" || !found_in_warp_list(candidate))
+                continue;
 
-        eligible_count++;
-        if (floor(random() * eligible_count) == 0)
-            chosen_index = k;
+            eligible_count++;
+            if (floor(random() * eligible_count) == 0)
+                chosen_index = k;
+        }
     }
 
     if (chosen_index)
@@ -232,6 +386,7 @@ float () VoteMenu_Init =
     string nextmap_textline[6];
     float usedIndices[6];
     float nextlevel, index = 1, canUse = FALSE, show_console_info;
+    float players, tier, found, eligible;
     float name_width = 6, title_width = 21;
 
     // Reinitialization can happen when a player repeatedly advances an active
@@ -243,21 +398,31 @@ float () VoteMenu_Init =
     nextlevel = clanring_level;
     if (nextlevel < 1 || nextlevel > clanring_lastcount)
         nextlevel = 1;
+    vote_menu_rotation_start = nextlevel;
+
+    players = VoteMenu_PlayerCount();
 
     // The rotation index can still point at the map that just ended (for
-    // example after a manual map vote). Find the next distinct map instead.
-    index = nextlevel;
-    for (float offset = 0; offset < clanring_lastcount; offset++)
+    // example after a manual map vote). Find the next distinct map instead,
+    // skipping ahead past maps sized for a different player count.
+    found = FALSE;
+    for (tier = 0; tier <= VOTE_MENU_FIT_ANY && !found; tier++)
     {
-        if (levels[index] != "" && !VoteMenu_IsCurrentMap(levels[index]))
+        index = nextlevel;
+        for (float offset = 0; offset < clanring_lastcount; offset++)
         {
-            nextlevel = index;
-            break;
-        }
+            if (levels[index] != "" && !VoteMenu_IsCurrentMap(levels[index])
+                && VoteMenu_MapFitsTier(levels[index], players, tier))
+            {
+                nextlevel = index;
+                found = TRUE;
+                break;
+            }
 
-        index++;
-        if (index > clanring_lastcount)
-            index = 1;
+            index++;
+            if (index > clanring_lastcount)
+                index = 1;
+        }
     }
 
     if (levels[nextlevel] == "")
@@ -269,34 +434,36 @@ float () VoteMenu_Init =
 
     for (float j = 2; j <= VOTE_MENU_MAP_SLOTS; j++)
     {
-        index = floor(random() * clanring_lastcount) + 1;
-
-        // Walk forward from a random starting point. This guarantees that we
-        // terminate and that the current map is not offered when alternatives
-        // exist, even with a short custom rotation.
-        for (float attempts = 0; attempts < clanring_lastcount; attempts++)
+        // Pick uniformly among unused, non-current rotation maps, preferring
+        // maps sized for the current player count and widening the fit only
+        // when a tier runs dry. Short rotations still fill every slot.
+        index = 0;
+        for (tier = 0; tier <= VOTE_MENU_FIT_ANY && !index; tier++)
         {
-            canUse = TRUE;
-
-            if (levels[index] == "" || VoteMenu_IsCurrentMap(levels[index]))
-                canUse = FALSE;
-
-            for (float i = 1; i < j; i++)
+            eligible = 0;
+            for (float k = 1; k <= clanring_lastcount; k++)
             {
-                if (usedIndices[i] == index)
-                {
+                canUse = TRUE;
+
+                if (levels[k] == "" || VoteMenu_IsCurrentMap(levels[k])
+                    || !VoteMenu_MapFitsTier(levels[k], players, tier))
                     canUse = FALSE;
-                    break;
+
+                for (float i = 1; i < j && canUse; i++)
+                {
+                    if (usedIndices[i] == k)
+                        canUse = FALSE;
                 }
+
+                if (!canUse)
+                    continue;
+
+                eligible++;
+                if (floor(random() * eligible) == 0)
+                    index = k;
             }
-
-            if (canUse)
-                break;
-
-            index++;
-            if (index > clanring_lastcount)
-                index = 1;
         }
+        canUse = (index != 0);
 
         if (canUse && levels[index] != "")
         {
@@ -376,6 +543,36 @@ float () VoteMenu_Init =
     }
 
     return nextlevel;
+};
+
+// The ballot is first built while the map loads, before anyone has connected,
+// so it cannot know the player count. Rebuild it when intermission starts from
+// the same rotation index, so mapsizes.cfg ranges see who actually played.
+// Mirrors the nextmap/scratch1 bookkeeping in clanring_nextlevel_config.
+void() VoteMenu_RebuildForIntermission =
+{
+    if (!vote_menu_mapsizes_loaded || clanring_lastcount < 1
+        || vote_map_choices[1] == "" || nextmap == "")
+        return;
+
+    // Leave a nextmap chosen by anything other than this ballot alone.
+    tokenize(vote_map_choices[1]);
+    if (strcasecmp(argv(0), nextmap))
+        return;
+
+    clanring_level = vote_menu_rotation_start;
+    clanring_level = VoteMenu_Init();
+    tokenize(vote_map_choices[1]);
+    strunzone(nextmap);
+    nextmap = strzone(argv(0));
+
+    if (utils_show_nextmap_console_info())
+        print(sprintf("NextMap is %s.\n", nextmap));
+
+    clanring_level++;
+    if (clanring_level > clanring_lastcount)
+        clanring_level = 1;
+    utils_set_cvar("scratch1", clanring_level);
 };
 
 .float centerTime;

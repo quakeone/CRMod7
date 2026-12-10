@@ -71,6 +71,14 @@ def main():
         print("Server QuakeC build passed")
         shutil.copy2(source / "progs.dat", mod / "progs.dat")
 
+        (mod / "configs/mapsizes.cfg").write_text(
+            "// test ranges\n"
+            "small1 2 4\nsmall2 2 4\nsmall3 2 4\n"
+            "big1 6 0\nbig2 6 0\nbig3 6 0\nbig4 6 0\n"
+            "notinwarp 2 4\n"
+            "badline 3\n"
+            "inverted 8 2\n"
+            "badword abc 4\nbadneg -2 4\nbadfrac 2.5 4\n")
         (mod / "server.cfg").write_text("map vote_menu_test\n")
         for logfile in root.rglob("qconsole.log"):
             logfile.unlink()

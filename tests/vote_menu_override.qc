@@ -6,6 +6,19 @@ void(float passed, string description) vote_menu_assert =
     vote_menu_checks++;
 };
 
+// Make the first n fake players active; the rest become spectators.
+void(float n) vote_menu_set_active =
+{
+    entity p = find(world, classname, "player");
+    for (float k = 0; p; k++)
+    {
+        p.style = CLANRING_CONNECTED;
+        if (k >= n)
+            p.style |= CLANRING_OBSERVER;
+        p = find(p, classname, "player");
+    }
+};
+
 void() worldspawn =
 {
     float i, width, name_width, title_width;
@@ -130,6 +143,133 @@ void() worldspawn =
         "random fallback picks valid non-current map for tiny rotations");
 
     VoteMenu_Cleanup();
+
+    // 4. mapsizes.cfg: 3 small maps (2-4 players) and 4 large maps (6+).
+    for (i = 1; i <= 7; i++)
+    {
+        switch (i)
+        {
+            case 1: name = "small1"; break;
+            case 2: name = "big1"; break;
+            case 3: name = "small2"; break;
+            case 4: name = "big2"; break;
+            case 5: name = "small3"; break;
+            case 6: name = "big3"; break;
+            case 7: name = "big4"; break;
+        }
+        if (levels[i] != "") strunzone(levels[i]);
+        warpmap[i].name = name;
+        warpmap[i].title = strcat("Title ", name);
+        levels[i] = strzone(VoteMenu_FormatMapChoice(name));
+    }
+    clanring_lastcount = 7;
+    // Warp-listed maps whose cfg lines have invalid bounds must stay unsized.
+    warpmap[8].name = "badword";
+    warpmap[9].name = "badneg";
+    warpmap[10].name = "badfrac";
+
+    // The loader reads configs/mapsizes.cfg written by run_vote_menu.py.
+    exec_mapsizes_cfg();
+    vote_menu_assert(vote_menu_mapsizes_loaded == 7, "loader sizes every warp-listed map and skips unknown/bad lines");
+    vote_menu_assert(warpmap[1].minplayers == 2 && warpmap[1].maxplayers == 4, "small range parsed");
+    vote_menu_assert(warpmap[2].minplayers == 6 && warpmap[2].maxplayers == 0, "open-ended range parsed");
+    for (i = 8; i <= 10; i++)
+        vote_menu_assert(!warpmap[i].minplayers && !warpmap[i].maxplayers, "non-numeric, negative and fractional bounds are rejected");
+    vote_menu_assert(VoteMenu_ParsePlayerBound("12") == 12 && VoteMenu_ParsePlayerBound("0") == 0, "whole-number bounds accepted");
+
+    entity fake;
+    for (i = 0; i < 10; i++)
+    {
+        fake = spawn();
+        fake.classname = "player";
+        fake.style = CLANRING_CONNECTED;
+        if (i >= 8)
+            fake.style |= CLANRING_OBSERVER;   // two spectators never count
+        else if (i >= 2)
+            fake.style |= CLANRING_AFK_CLIENT;
+    }
+
+    // Two active players: slot 1 skips the large next-in-rotation map, and
+    // all three small maps make the menu before any large one.
+    vote_menu_assert(VoteMenu_PlayerCount() == 2, "AFK clients and spectators are not counted");
+    for (width = 0; width < 10; width++)
+    {
+        clanring_level = 2;
+        float slot1 = VoteMenu_Init();
+        vote_menu_assert(slot1 == 3, "slot 1 skips ahead to the next map that fits");
+        vote_menu_assert(VoteMenu_IsInMenu("small1") && VoteMenu_IsInMenu("small2") && VoteMenu_IsInMenu("small3"),
+            "all fitting maps are offered before non-fitting ones");
+        VoteMenu_Cleanup();
+    }
+
+    // Eight active players: the four large maps fill the menu first.
+    vote_menu_set_active(8);
+    vote_menu_assert(VoteMenu_PlayerCount() == 8, "active players are counted");
+    for (width = 0; width < 10; width++)
+    {
+        vote_menu_set_active(8);
+        clanring_level = 1;
+        VoteMenu_Init();
+        tokenize(vote_map_choices[1]);
+        vote_menu_assert(argv(0) == "big1", "slot 1 skips small map for a large crowd");
+        vote_menu_assert(VoteMenu_IsInMenu("big1") && VoteMenu_IsInMenu("big2") && VoteMenu_IsInMenu("big3") && VoteMenu_IsInMenu("big4"),
+            "large maps fill the menu for a large crowd");
+
+        // Players leave before the vote resolves: random uses the new count
+        // and still avoids listed maps, so it picks an unlisted small map.
+        vote_menu_set_active(2);
+        picked = VoteMenu_PickRandomUnlistedMap();
+        vote_menu_assert(substring(picked, 0, 5) == "small" && !VoteMenu_IsInMenu(picked),
+            "random picks an unlisted map that fits the current count");
+        VoteMenu_Cleanup();
+    }
+
+    // Map load builds the ballot with nobody connected; intermission rebuilds
+    // it from the same rotation index once the real player count is known.
+    vote_menu_set_active(0);
+    clanring_level = 1;
+    clanring_level = VoteMenu_Init();
+    tokenize(vote_map_choices[1]);
+    vote_menu_assert(argv(0) == "small1", "empty server keeps rotation order at map load");
+    nextmap = strzone(argv(0));
+    clanring_level++;
+    vote_menu_set_active(8);
+    VoteMenu_RebuildForIntermission();
+    vote_menu_assert(nextmap == "big1", "intermission rebuild re-picks slot 1 for the real player count");
+    tokenize(vote_map_choices[1]);
+    vote_menu_assert(argv(0) == "big1" && clanring_level == 3 && cvar("scratch1") == 3,
+        "intermission rebuild advances the rotation from the original index");
+
+    // A nextmap set by something other than the ballot is left alone.
+    strunzone(nextmap);
+    nextmap = strzone("small3");
+    VoteMenu_RebuildForIntermission();
+    vote_menu_assert(nextmap == "small3", "rebuild keeps a nextmap the ballot did not choose");
+    strunzone(nextmap);
+    nextmap = "";
+    VoteMenu_Cleanup();
+
+    // Short rotation, every map already listed: random reuses a listed map
+    // that fits the current players rather than any listed map.
+    clanring_lastcount = 5;  // small1 big1 small2 big2 small3
+    for (width = 0; width < 10; width++)
+    {
+        vote_menu_set_active(2);
+        clanring_level = 1;
+        VoteMenu_Init();
+        vote_menu_set_active(8);
+        picked = VoteMenu_PickRandomUnlistedMap();
+        vote_menu_assert(substring(picked, 0, 3) == "big" && VoteMenu_IsInMenu(picked),
+            "short-rotation random fallback prefers a listed map that fits");
+        VoteMenu_Cleanup();
+    }
+
+    // No sizes loaded: the rotation order is untouched (old behavior).
+    vote_menu_mapsizes_loaded = 0;
+    clanring_level = 1;
+    vote_menu_assert(VoteMenu_Init() == 1, "unsized rotation keeps slot 1 on the next map");
+    VoteMenu_Cleanup();
+
     print(sprintf("VOTE MENU TEST PASSED: %g checks\n", vote_menu_checks));
     localcmd("quit\n");
 };
