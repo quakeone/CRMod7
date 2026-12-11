@@ -317,6 +317,10 @@ HEADER = """// =================================================================
 //  range fits: first maps inside their range, then maps within 2 players of
 //  it, then any map in the rotation.
 //
+//  Recently played maps are skipped first, so a small pool doesn't repeat.
+//  cr_vote_recent_count (default 8, 0 = off) sets how many maps it remembers;
+//  cr_vote_recent_maps holds the list.
+//
 //  One map per line: <bsp name> <min players> <max players>   (0 = no bound)
 //  Maps not listed are never filtered. Lines ending in "// manual" are kept
 //  when the file is regenerated; edit those freely.

@@ -292,6 +292,48 @@ void() worldspawn =
         VoteMenu_Cleanup();
     }
 
+    // Recent-map memory: newest first, no duplicates, trimmed to the limit.
+    clanring_lastcount = 7;
+    cvar_set("cr_vote_recent_count", "3");
+    cvar_set("cr_vote_recent_maps", "");
+    VoteMenu_RecordPlayedMap("Small1");
+    VoteMenu_RecordPlayedMap("big1");
+    VoteMenu_RecordPlayedMap("small2");
+    VoteMenu_RecordPlayedMap("small1");
+    vote_menu_assert(cvar_string("cr_vote_recent_maps") == "small1 small2 big1", "recent list is newest first, lowercase, without duplicates");
+    VoteMenu_RecordPlayedMap("big2");
+    vote_menu_assert(cvar_string("cr_vote_recent_maps") == "big2 small1 small2", "recent list keeps only cr_vote_recent_count maps");
+    vote_menu_assert(VoteMenu_IsRecentMap("small1") && !VoteMenu_IsRecentMap("small3") && !VoteMenu_IsRecentMap("small"),
+        "recent check matches whole map names only");
+
+    // Two players, small1 and small2 just played: slot 1 skips ahead to the
+    // fresh small map, and the recent small maps still beat large ones.
+    cvar_set("cr_vote_recent_maps", "small1 small2");
+    for (width = 0; width < 10; width++)
+    {
+        vote_menu_set_active(2);
+        clanring_level = 1;
+        vote_menu_assert(VoteMenu_Init() == 5, "slot 1 skips recently played maps that fit");
+        vote_menu_assert(VoteMenu_IsInMenu("small1") && VoteMenu_IsInMenu("small2"),
+            "recent maps that fit still beat maps that do not");
+        VoteMenu_Cleanup();
+    }
+
+    // Eight players, big1 and big2 just played: big3/big4 lead, and random
+    // takes an unlisted fresh map before an unlisted recent one.
+    cvar_set("cr_vote_recent_maps", "big1 big2");
+    for (width = 0; width < 10; width++)
+    {
+        vote_menu_set_active(8);
+        clanring_level = 2;
+        VoteMenu_Init();
+        tokenize(vote_map_choices[1]);
+        vote_menu_assert(argv(0) == "big3", "slot 1 skips recent large maps for a large crowd");
+        vote_menu_assert(VoteMenu_IsInMenu("big3") && VoteMenu_IsInMenu("big4"), "fresh fitting maps fill the menu first");
+        VoteMenu_Cleanup();
+    }
+    cvar_set("cr_vote_recent_maps", "");
+
     // Rocket Arena ignores sizes: rotation order stays untouched.
     vote_menu_set_active(8);
     clanring_playmode |= CLANRING_RA_MODE;

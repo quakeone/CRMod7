@@ -148,10 +148,17 @@ float(string choice) VoteMenu_IsInMenu =
 //  The vote menu prefers maps whose range fits the current player count.
 //  Maps without an entry, or a missing file, are never filtered.
 //
-// Fit tiers: maps inside their range first, then maps within this many
-// players of it, then anything (so short rotations still fill the menu).
+// Picks run in passes, loosest last, so short rotations still fill the menu:
+//   0  fits its range         not recently played
+//   1  within FIT_SLACK       not recently played
+//   2  fits its range         recently played allowed
+//   3  within FIT_SLACK       recently played allowed
+//   4  any size               not recently played
+//   5  any size               recently played allowed
+// Sizing narrows the pool, so without the recent-map memory (borrowed from
+// RuneQuake's levels-played list) the same few maps would keep coming back.
 float VOTE_MENU_FIT_SLACK = 2;
-float VOTE_MENU_FIT_ANY = 2;
+float VOTE_MENU_LAST_PASS = 5;
 float vote_menu_mapsizes_loaded;
 float vote_menu_rotation_start;    // rotation index the current ballot was built from
 
@@ -172,11 +179,48 @@ float(string s) VoteMenu_ParsePlayerBound =
     return stof(s);
 };
 
+// cr_vote_recent_maps: the last cr_vote_recent_count maps played, newest
+// first, space separated. Kept in a cvar so it survives map changes.
+void(string played) VoteMenu_RecordPlayedMap =
+{
+    local string list, name, entry;
+    local float n, i, limit, kept = 1;
+
+    limit = floor(cvar("cr_vote_recent_count"));
+    if (limit < 1)
+    {
+        cvar_set("cr_vote_recent_maps", "");
+        return;
+    }
+    if (limit > 32)
+        limit = 32;
+
+    name = strtolower(played);
+    if (name == "")
+        return;
+
+    list = name;
+    n = tokenize(cvar_string("cr_vote_recent_maps"));
+    for (i = 0; i < n && kept < limit; i++)
+    {
+        entry = strtolower(argv(i));
+        if (entry == "" || entry == name)
+            continue;
+        list = strcat(list, " ", entry);
+        kept++;
+    }
+    cvar_set("cr_vote_recent_maps", list);
+};
+
 void() exec_mapsizes_cfg =
 {
     filestream f;
     string line, sizemap;
     float argc, minp, maxp, index, matched, loaded = 0;
+
+    registercvar("cr_vote_recent_count", "8");
+    registercvar("cr_vote_recent_maps", "");
+    VoteMenu_RecordPlayedMap(clanring_current_mapname());
 
     vote_menu_mapsizes_loaded = 0;
     f = fopen("configs/mapsizes.cfg", FILE_READ);
@@ -277,13 +321,37 @@ float(string choice, float players) VoteMenu_MapFitDistance =
     return 0;
 };
 
-float(string choice, float players, float tier) VoteMenu_MapFitsTier =
+// Played within the last cr_vote_recent_count maps (only while sizing is on,
+// so servers without mapsizes.cfg keep the plain rotation).
+float(string choice) VoteMenu_IsRecentMap =
 {
-    if (tier >= VOTE_MENU_FIT_ANY)
+    local string name;
+
+    if (!VoteMenu_SizingActive() || !choice || choice == "")
+        return FALSE;
+
+    tokenize(choice);
+    name = strtolower(argv(0));
+    if (name == "")
+        return FALSE;
+    return strstrofs(strcat(" ", cvar_string("cr_vote_recent_maps"), " "),
+                     strcat(" ", name, " "), 0) >= 0;
+};
+
+float(string choice, float players, float pass) VoteMenu_MapFitsPass =
+{
+    local float distance;
+
+    if (pass == 0 || pass == 1 || pass == 4)
+        if (VoteMenu_IsRecentMap(choice))
+            return FALSE;
+    if (pass >= 4)
         return TRUE;
-    if (tier >= 1)
-        return VoteMenu_MapFitDistance(choice, players) <= VOTE_MENU_FIT_SLACK;
-    return VoteMenu_MapFitDistance(choice, players) == 0;
+
+    distance = VoteMenu_MapFitDistance(choice, players);
+    if (pass == 1 || pass == 3)
+        return distance <= VOTE_MENU_FIT_SLACK;
+    return distance == 0;
 };
 
 // Pick a random map from the active rotation that is neither the current map
@@ -292,11 +360,11 @@ float(string choice, float players, float tier) VoteMenu_MapFitsTier =
 // whose mapsizes.cfg range fits the players connected when the vote resolves.
 string() VoteMenu_PickRandomUnlistedMap =
 {
-    local float k, tier, players, eligible_count = 0, chosen_index = 0;
+    local float k, pass, players, eligible_count = 0, chosen_index = 0;
     local string candidate;
 
     players = VoteMenu_PlayerCount();
-    for (tier = 0; tier <= VOTE_MENU_FIT_ANY && !chosen_index; tier++)
+    for (pass = 0; pass <= VOTE_MENU_LAST_PASS && !chosen_index; pass++)
     {
         eligible_count = 0;
         for (k = 1; k <= clanring_lastcount; k++)
@@ -304,7 +372,7 @@ string() VoteMenu_PickRandomUnlistedMap =
             if (!levels[k] || levels[k] == ""
                 || VoteMenu_IsCurrentMap(levels[k])
                 || VoteMenu_IsInMenu(levels[k])
-                || !VoteMenu_MapFitsTier(levels[k], players, tier))
+                || !VoteMenu_MapFitsPass(levels[k], players, pass))
                 continue;
 
             tokenize(levels[k]);
@@ -326,14 +394,14 @@ string() VoteMenu_PickRandomUnlistedMap =
 
     // Short rotations: every rotation map is already listed, so reuse a listed
     // choice, still preferring one sized for the current players.
-    for (tier = 0; tier <= VOTE_MENU_FIT_ANY && !chosen_index; tier++)
+    for (pass = 0; pass <= VOTE_MENU_LAST_PASS && !chosen_index; pass++)
     {
         eligible_count = 0;
         for (k = 1; k <= VOTE_MENU_MAP_SLOTS; k++)
         {
             if (!vote_map_choices[k] || vote_map_choices[k] == ""
                 || VoteMenu_IsCurrentMap(vote_map_choices[k])
-                || !VoteMenu_MapFitsTier(vote_map_choices[k], players, tier))
+                || !VoteMenu_MapFitsPass(vote_map_choices[k], players, pass))
                 continue;
 
             tokenize(vote_map_choices[k]);
@@ -393,7 +461,7 @@ float () VoteMenu_Init =
     string nextmap_textline[6];
     float usedIndices[6];
     float nextlevel, index = 1, canUse = FALSE, show_console_info;
-    float players, tier, found, eligible;
+    float players, pass, found, eligible;
     float name_width = 6, title_width = 21;
 
     // Reinitialization can happen when a player repeatedly advances an active
@@ -413,13 +481,13 @@ float () VoteMenu_Init =
     // example after a manual map vote). Find the next distinct map instead,
     // skipping ahead past maps sized for a different player count.
     found = FALSE;
-    for (tier = 0; tier <= VOTE_MENU_FIT_ANY && !found; tier++)
+    for (pass = 0; pass <= VOTE_MENU_LAST_PASS && !found; pass++)
     {
         index = nextlevel;
         for (float offset = 0; offset < clanring_lastcount; offset++)
         {
             if (levels[index] != "" && !VoteMenu_IsCurrentMap(levels[index])
-                && VoteMenu_MapFitsTier(levels[index], players, tier))
+                && VoteMenu_MapFitsPass(levels[index], players, pass))
             {
                 nextlevel = index;
                 found = TRUE;
@@ -443,9 +511,9 @@ float () VoteMenu_Init =
     {
         // Pick uniformly among unused, non-current rotation maps, preferring
         // maps sized for the current player count and widening the fit only
-        // when a tier runs dry. Short rotations still fill every slot.
+        // when a pass runs dry. Short rotations still fill every slot.
         index = 0;
-        for (tier = 0; tier <= VOTE_MENU_FIT_ANY && !index; tier++)
+        for (pass = 0; pass <= VOTE_MENU_LAST_PASS && !index; pass++)
         {
             eligible = 0;
             for (float k = 1; k <= clanring_lastcount; k++)
@@ -453,7 +521,7 @@ float () VoteMenu_Init =
                 canUse = TRUE;
 
                 if (levels[k] == "" || VoteMenu_IsCurrentMap(levels[k])
-                    || !VoteMenu_MapFitsTier(levels[k], players, tier))
+                    || !VoteMenu_MapFitsPass(levels[k], players, pass))
                     canUse = FALSE;
 
                 for (float i = 1; i < j && canUse; i++)
