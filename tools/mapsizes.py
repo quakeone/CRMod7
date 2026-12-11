@@ -374,6 +374,10 @@ HEADER = """// =================================================================
 //  cr_vote_recent_count (default 8, 0 = off) sets how many maps it remembers;
 //  cr_vote_recent_maps holds the list.
 //
+//  Slot 5 is a wildcard one size up: a map whose minimum is 1-2 players above
+//  the current count, for servers that are filling up. If none qualifies it
+//  is an ordinary fitting map. cr_vote_wildcard 0 turns it off.
+//
 //  One map per line: <bsp name> <min players> <max players>   (0 = no bound)
 //  Maps not listed are never filtered. Lines ending in "// manual" are kept
 //  when the file is regenerated; edit those freely.

@@ -334,6 +334,59 @@ void() worldspawn =
     }
     cvar_set("cr_vote_recent_maps", "");
 
+    // Wildcard: with five small maps that fit 2 players and one medium map
+    // (4-8), the medium map only reaches the menu as the slot-5 wildcard.
+    warpmap[6].minplayers = 2; warpmap[6].maxplayers = 4;   // big3 -> small
+    warpmap[7].minplayers = 2; warpmap[7].maxplayers = 4;   // big4 -> small
+    warpmap[11].name = "mid1";
+    warpmap[11].title = "Title mid1";
+    warpmap[11].minplayers = 4; warpmap[11].maxplayers = 8;
+    if (levels[8] != "") strunzone(levels[8]);
+    levels[8] = strzone(VoteMenu_FormatMapChoice("mid1"));
+    clanring_lastcount = 8;
+    vote_menu_assert(cvar("cr_vote_wildcard") == 1, "wildcard is on by default");
+    vote_menu_assert(VoteMenu_IsOneSizeUp("mid1", 2) && !VoteMenu_IsOneSizeUp("mid1", 1)
+        && !VoteMenu_IsOneSizeUp("mid1", 4) && !VoteMenu_IsOneSizeUp("big1", 2),
+        "one size up means a minimum 1-2 players above the count");
+    for (width = 0; width < 10; width++)
+    {
+        vote_menu_set_active(2);
+        clanring_level = 1;
+        VoteMenu_Init();
+        tokenize(vote_map_choices[VOTE_MENU_MAP_SLOTS]);
+        vote_menu_assert(argv(0) == "mid1", "slot 5 offers the one-size-up wildcard");
+        tokenize(vote_map_choices[1]);
+        vote_menu_assert(argv(0) == "small1", "wildcard leaves slot 1 on the rotation");
+        VoteMenu_Cleanup();
+    }
+
+    // Recently played wildcards are skipped; slot 5 falls back to a fit.
+    cvar_set("cr_vote_recent_maps", "mid1");
+    for (width = 0; width < 10; width++)
+    {
+        vote_menu_set_active(2);
+        clanring_level = 1;
+        VoteMenu_Init();
+        vote_menu_assert(!VoteMenu_IsInMenu("mid1"), "recent wildcard falls back to a fitting map");
+        VoteMenu_Cleanup();
+    }
+    cvar_set("cr_vote_recent_maps", "");
+
+    // cr_vote_wildcard 0: slot 5 is an ordinary fitting map again.
+    cvar_set("cr_vote_wildcard", "0");
+    for (width = 0; width < 10; width++)
+    {
+        vote_menu_set_active(2);
+        clanring_level = 1;
+        VoteMenu_Init();
+        vote_menu_assert(!VoteMenu_IsInMenu("mid1"), "wildcard off keeps every slot sized");
+        VoteMenu_Cleanup();
+    }
+    cvar_set("cr_vote_wildcard", "1");
+    warpmap[6].minplayers = 6; warpmap[6].maxplayers = 0;
+    warpmap[7].minplayers = 6; warpmap[7].maxplayers = 0;
+    clanring_lastcount = 7;
+
     // Rocket Arena ignores sizes: rotation order stays untouched.
     vote_menu_set_active(8);
     clanring_playmode |= CLANRING_RA_MODE;

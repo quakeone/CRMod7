@@ -220,6 +220,7 @@ void() exec_mapsizes_cfg =
 
     registercvar("cr_vote_recent_count", "8");
     registercvar("cr_vote_recent_maps", "");
+    registercvar("cr_vote_wildcard", "1");
     VoteMenu_RecordPlayedMap(clanring_current_mapname());
 
     vote_menu_mapsizes_loaded = 0;
@@ -338,9 +339,32 @@ float(string choice) VoteMenu_IsRecentMap =
                      strcat(" ", name, " "), 0) >= 0;
 };
 
+// One size up: the map wants a few more players than are here now (its
+// minimum is above the count by at most FIT_SLACK). Small servers often grow
+// between maps, so slot 5 offers one of these as a wildcard.
+float(string choice, float players) VoteMenu_IsOneSizeUp =
+{
+    local float index, need;
+
+    if (!VoteMenu_SizingActive() || players < 1 || !choice || choice == "")
+        return FALSE;
+
+    tokenize(choice);
+    index = found_in_warp_list(argv(0));
+    if (!index)
+        return FALSE;
+
+    need = warpmap[index].minplayers - players;
+    return need > 0 && need <= VOTE_MENU_FIT_SLACK;
+};
+
+// Pass -1 is the slot-5 wildcard: one size up and not recently played.
 float(string choice, float players, float pass) VoteMenu_MapFitsPass =
 {
     local float distance;
+
+    if (pass < 0)
+        return !VoteMenu_IsRecentMap(choice) && VoteMenu_IsOneSizeUp(choice, players);
 
     if (pass == 0 || pass == 1 || pass == 4)
         if (VoteMenu_IsRecentMap(choice))
@@ -511,9 +535,13 @@ float () VoteMenu_Init =
     {
         // Pick uniformly among unused, non-current rotation maps, preferring
         // maps sized for the current player count and widening the fit only
-        // when a pass runs dry. Short rotations still fill every slot.
+        // when a pass runs dry. Short rotations still fill every slot. The
+        // last slot first tries a one-size-up wildcard (cr_vote_wildcard).
         index = 0;
-        for (pass = 0; pass <= VOTE_MENU_LAST_PASS && !index; pass++)
+        pass = 0;
+        if (j == VOTE_MENU_MAP_SLOTS && cvar("cr_vote_wildcard"))
+            pass = -1;
+        for (; pass <= VOTE_MENU_LAST_PASS && !index; pass++)
         {
             eligible = 0;
             for (float k = 1; k <= clanring_lastcount; k++)
