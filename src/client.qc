@@ -3292,6 +3292,35 @@ void() ClientDisconnect =
 //
 
 //
+//  Deferred FFA fraglimit check: ends the game only if someone is still
+//  at or over the fraglimit once same-moment self-kills have been scored.
+//
+void() client_fraglimit_check =
+{
+    local entity p;
+    local string stime;
+
+    remove(self);
+
+    if (gameover || !fraglimit)
+        return;
+
+    p = find(world, classname, "player");
+    while (p)
+    {
+        if (p.frags >= fraglimit)
+        {
+            stime = ftos(ceil(time/60));
+            bprint("Fraglimit Hit -- Game Over!\n");
+            bprint("Game won in ",stime," minutes.\n");
+            NextLevel ();
+            return;
+        }
+        p = find(p, classname, "player");
+    }
+};
+
+//
 //  F R A G
 //
 //  Adds/substracts a frag to a client and his team in match mode.
@@ -3375,13 +3404,16 @@ void(entity client, float fragval) client_frag =
         {
             if (fraglimit && (clanring_levelcount == -1) && (!(mode_is_arena())))//bucksh0t: arena modes will handle fraglimit, stay on map)
             {
-                if (!gameover)
+                // Don't end immediately: a killing shot that also kills the
+                // shooter (e.g. rocket splash) takes the frag back in the
+                // same moment. Re-check after a short grace period.
+                if (!gameover && !find(world, classname, "fraglimit_check"))
                 {
-                    local string stime;
-                    stime = ftos(ceil(time/60));
-                    bprint("Fraglimit Hit -- Game Over!\n");
-                    bprint("Game won in ",stime," minutes.\n");
-                    NextLevel ();
+                    local entity fl;
+                    fl = spawn();
+                    fl.classname = "fraglimit_check";
+                    fl.think = client_fraglimit_check;
+                    fl.nextthink = time + 0.2;
                 }
             }
         }
