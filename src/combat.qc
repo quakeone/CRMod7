@@ -843,9 +843,21 @@ void(entity targ, entity inflictor, entity attacker, float damage) T_Damage =
 		attacker.last_hurt_carrier = time;
 	}
 
+	// woods -- QSS-M floating damage numbers: clients with scr_damagenumbers set get //dmg <slot> <damage>
+	// instead of the centerprint. Practice and prewar only; CA keeps its centerprint.
+	float dmgnum_sent = FALSE;
+	if (targ.classname == "player" && attacker.classname == "player" && targ != attacker &&
+		((clanring_playmode & CLANRING_PRACTICE_MODE) || match_prewar()) &&
+		!(clanring_playmode & CLANRING_CA_MODE) &&
+		stof(infokey(attacker, "scr_damagenumbers")) > 0)
+	{
+		stuffcmd(attacker, sprintf("//dmg %d %d\n", num_for_edict(targ) - 1, floor(damage)));
+		dmgnum_sent = TRUE;
+	}
+
 	// ELOHIM_MOD - print info for practice mode; check for pre-match
-	if ((clanring_playmode & CLANRING_PRACTICE_MODE) ||
-		((clanring_playmode & CLANRING_CA_MODE) && !(clanring_playmode & CLANRING_WIPEOUT_MODE)))
+	if (((clanring_playmode & CLANRING_PRACTICE_MODE) ||
+		((clanring_playmode & CLANRING_CA_MODE) && !(clanring_playmode & CLANRING_WIPEOUT_MODE))) && !dmgnum_sent)
 	{
 		if (targ.classname == "player" && attacker.classname == "player" && targ != attacker)
 		{
