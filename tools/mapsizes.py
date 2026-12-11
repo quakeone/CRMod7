@@ -6,6 +6,7 @@ files) this reads, without loading the map in an engine:
 
   * spawn points: info_player_deathmatch, plus CTF team spawns, honouring
     maps/<name>.ent entity overrides the same way QSS-M does;
+  * spawn spread: the mean distance between those spawn points, in feet;
   * floor area: the world model's floor faces in square feet, using the same
     rules as QSS-M's `mapsize` command (Mod_CalcBSPFileSurfaceAreas in
     Quake/gl_model.c). Keep TOOL_TEXTURES and MIN_FLOOR_NORMAL in step with it.
@@ -126,7 +127,7 @@ def _read_text(path):
 # ---------------------------------------------------------------- measuring
 
 def measure(bsp, ent_override=None):
-    """Return dict(dm_spawns, team_spawns, floor_sqft) or raise ValueError."""
+    """Return dict(dm_spawns, team_spawns, spread_ft, floor_sqft) or raise ValueError."""
     if len(bsp) < 4 + 15 * 8:
         raise ValueError("too short")
     ident = bsp[:4]
@@ -151,12 +152,50 @@ def measure(bsp, ent_override=None):
     else:
         ofs, length = lump(LUMP_ENTITIES)
         entities = bsp[ofs: ofs + length].split(b"\0")[0].decode("latin1")
-    classnames = [c.lower() for c in re.findall(r'"classname"\s+"([^"]*)"', entities, re.I)]
-    dm_spawns = classnames.count(DM_SPAWN)
-    team_spawns = sum(classnames.count(c) for c in TEAM_SPAWNS)
+    dm_points, team_points = [], []
+    for ent in _entities(entities):
+        cls = ent.get("classname", "").lower()
+        if cls == DM_SPAWN:
+            dm_points.append(_origin(ent))
+        elif cls in TEAM_SPAWNS:
+            team_points.append(_origin(ent))
+    dm_spawns, team_spawns = len(dm_points), len(team_points)
 
     return {"dm_spawns": dm_spawns, "team_spawns": team_spawns,
+            "spread_ft": spawn_spread(dm_points or team_points),
             "floor_sqft": _floor_area(bsp, lump, bsp2) / QU2_PER_SQFT}
+
+
+def _entities(text):
+    """Yield each {key: value} block of an entity lump or .ent file."""
+    for block in re.findall(r"\{([^{}]*)\}", text):
+        yield {k.lower(): v for k, v in re.findall(r'"([^"]*)"\s+"([^"]*)"', block)}
+
+
+def _origin(ent):
+    try:
+        x, y, z = (float(v) for v in ent.get("origin", "0 0 0").split()[:3])
+    except ValueError:
+        return None
+    return x, y, z
+
+
+def spawn_spread(points):
+    """Mean distance between spawn points, in feet (0 for fewer than two).
+
+    A rough measure of how much of the map play actually covers: maps whose
+    floor area is mostly unreachable or decorative have tightly packed spawns,
+    while sprawling maps spread their spawns out.
+    """
+    pts = [p for p in points if p is not None]
+    if len(pts) < 2:
+        return 0.0
+    total, pairs = 0.0, 0
+    for i in range(len(pts)):
+        for j in range(i + 1, len(pts)):
+            total += math.dist(pts[i], pts[j])
+            pairs += 1
+    return total / pairs / (PLAYER_HEIGHT_QU / HUMAN_HEIGHT_FT)
 
 
 def _floor_area(bsp, lump, bsp2):
@@ -252,23 +291,37 @@ def _texture_names(bsp, lump):
 
 # ---------------------------------------------------------------- ranges
 
-# Floor-area bands (QSS-M `mapsize` sq ft) calibrated on the denver -dm-
-# rotation (Dec 2026): 13k (utressor) to 93k (sanctum). Spawn counts there are
-# almost all 5-10, so they only tighten the range for 4-spawn duel maps.
-# A starting point: tune any map with a "// manual" line.
+# Size combines floor area with spawn spread. Floor area alone overrates maps
+# with lots of decorative or unreachable floor (chokerb1: 89k sq ft, but its
+# spawns sit as close together as aerowalk's) and underrates tall, spread-out
+# ones. effective_sqft is the geometric mean of floor area and an area built
+# from spread: SPREAD_K * spread^2, where SPREAD_K makes the two agree at the
+# median of the denver -dm- rotation (Dec 2026: 28,320 sq ft, 98 ft).
+SPREAD_K = 2.95
+
+# Bands on effective_sqft. Cut points keep the same number of denver -dm-
+# rotation maps per band as the original floor-only bands (11/16/11/11/2),
+# so spread changes which maps land where, not how many. A starting point:
+# tune any map with a "// manual" line.
 BANDS = (
-    (20000, 0, 6),    # tiny: aerowalk, dm4, skull, ultrav
-    (30000, 0, 8),    # small: ztndm3, bravado, nova, dm6
-    (40000, 3, 10),   # medium: blizz2, gworld, debello, castlev2
-    (60000, 4, 0),    # large: dm2, monsoon, tox, sanity, pocket
-    (None, 6, 0),     # huge: dm3, e1m2, chokerb1, sanctum
+    (22000, 0, 6),    # tiny: aerowalk, ztndm3, edc, utressor
+    (28000, 0, 8),    # small: dm4, dm6, skull, bravado
+    (37000, 3, 10),   # medium: ultrav, nova, tox, blizz2
+    (47000, 4, 0),    # large: dm2, castlev2, bombsite_b1, chokerb1
+    (None, 6, 0),     # huge: dm3, e1m2, sanctum, pocket
 )
 
 
+def effective_sqft(m):
+    if m["spread_ft"] <= 0:
+        return m["floor_sqft"]  # fewer than two spawns: floor area only
+    return math.sqrt(m["floor_sqft"] * SPREAD_K * m["spread_ft"] ** 2)
+
+
 def player_range(m):
-    sqft = m["floor_sqft"]
+    size = effective_sqft(m)
     for limit, lo, hi in BANDS:
-        if limit is None or sqft < limit:
+        if limit is None or size < limit:
             break
     spawns = m["dm_spawns"] or m["team_spawns"]
     if 0 < spawns <= 4:
@@ -325,7 +378,8 @@ HEADER = """// =================================================================
 //  Maps not listed are never filtered. Lines ending in "// manual" are kept
 //  when the file is regenerated; edit those freely.
 //
-//  Columns after // are the measurements: spawns, floor area in sq ft.
+//  Columns after // are the measurements: spawns, spawn spread (mean distance
+//  between spawns), floor area, and the effective size the range comes from.
 //
 // ================================================================================================
 
@@ -358,10 +412,11 @@ def main():
             print("skip %s (%s): %s" % (name, label, exc), file=sys.stderr)
 
     if not args.cfg:
-        print("%-24s %6s %6s %9s  %s" % ("map", "dm", "team", "floor_ft2", "range"))
+        print("%-24s %6s %6s %9s %9s  %s" % ("map", "dm", "team", "spread_ft", "floor_ft2", "range"))
         for name, m in results.items():
             lo, hi = player_range(m)
-            print("%-24s %6d %6d %9.0f  %d-%s" % (name, m["dm_spawns"], m["team_spawns"], m["floor_sqft"], lo, hi or "+"))
+            print("%-24s %6d %6d %9.0f %9.0f  %d-%s" % (name, m["dm_spawns"], m["team_spawns"], m["spread_ft"],
+                                                     m["floor_sqft"], lo, hi or "+"))
         return
 
     keep = manual_lines(args.cfg)
@@ -373,7 +428,8 @@ def main():
             continue
         lo, hi = player_range(m)
         spawns = m["dm_spawns"] or m["team_spawns"]
-        out.append("%-*s %3d %3d    // %3d spawns %7.0f sq ft\n" % (width, name, lo, hi, spawns, m["floor_sqft"]))
+        out.append("%-*s %3d %3d    // %3d spawns %4.0f ft apart %7.0f sq ft floor %7.0f effective\n"
+                   % (width, name, lo, hi, spawns, m["spread_ft"], m["floor_sqft"], effective_sqft(m)))
     with open(args.cfg, "w") as f:
         f.writelines(out)
     print("wrote %d maps to %s (%d manual lines kept)" % (len(results), args.cfg, len([n for n in results if n in keep])))
