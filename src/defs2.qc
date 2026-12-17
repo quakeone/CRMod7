@@ -1049,6 +1049,7 @@ void() match_clear_leavemealone;
 // from Custents
 // variable for healing trigger
 .float	heal_timer;
+.float	laser_finished;	// func_laser: next time this entity can take laser damage
 .float	heal_amount;
 .float	health_max;
 // Constants for the healing trigger

@@ -183,6 +183,16 @@ float(string path) clanring_known_non_pak0_asset =
     if (clanring_startswith(path, "hhsounds/")) return TRUE;
     if (clanring_startswith(path, "rune/")) return TRUE;
     if (clanring_startswith(path, "progs/h_mdls/")) return TRUE;
+    if (clanring_startswith(path, "break/")) return TRUE;	// progs_dump breakables
+    if (clanring_startswith(path, "dump/")) return TRUE;	// progs_dump sounds
+
+    if (path == "progs/s_null.spr") return TRUE;	// progs_dump effect carrier
+    if (path == "progs/spark.mdl") return TRUE;
+    if (path == "progs/debris.mdl") return TRUE;
+    if (path == "progs/h_hellkn.mdl") return TRUE;	// registered-only heads
+    if (path == "progs/h_mega.mdl") return TRUE;
+    if (path == "progs/h_shal.mdl") return TRUE;
+    if (path == "blob/hit1.wav") return TRUE;
 
     if (path == "misc/basekey.wav") return TRUE;
     if (path == "misc/flagtk.wav") return TRUE;
@@ -273,6 +283,74 @@ string(string full, string fallback) clanring_compat_model_path =
     return "";
 };
 
+//
+// Optional assets: files a cosmetic map entity can do without. Unlike the
+// compat paths above, this also checks normal installs, where a missing
+// progs_dump model would stop the map from loading. Engines that cannot
+// probe files keep the old behaviour and assume the file is there.
+//
+float(string path) clanring_asset_usable =
+{
+    local string pkg;
+    local float n;
+
+    if (path == "")
+        return FALSE;
+    if (clanring_sv_pak0_only)
+        return clanring_asset_is_pak0(path);
+    if (!clanring_can_probe_assets())
+        return TRUE;
+
+    // Full paths also identify loose files on FTE; do not mark a pak for download.
+    pkg = whichpack(path, WP_FULLPACKAGEPATH);
+    n = strlen(path);
+    if ((!pkg || pkg == "") && n >= 4 && substring(path, n - 4, 4) == ".wav")
+        pkg = whichpack(strcat("sound/", path), WP_FULLPACKAGEPATH);
+    return (pkg && pkg != "");
+};
+
+// Like clanring_compat_model_path, but also falls back on normal installs
+// that lack the full model, so clients without it can still join. The
+// fallback must be a stock model that worldspawn always precaches; it is
+// returned unprobed because QSS-M's whichpack cannot tell pak0 from pak1.
+string(string full, string fallback) clanring_optional_model_path =
+{
+    if (clanring_asset_usable(full))
+        return full;
+    return fallback;
+};
+
+// Sound version of clanring_optional_model_path; "" means play nothing.
+string(string full, string fallback) clanring_optional_sound_path =
+{
+    if (clanring_asset_usable(full))
+        return full;
+    return fallback;
+};
+
+// TRUE (with a developer note) when an optional asset is not installed.
+// Callers precache the path themselves so the compiler can check it.
+float(string path) clanring_optional_asset_missing =
+{
+    if (clanring_asset_usable(path))
+        return FALSE;
+    dprint(sprintf("[assets] %s not installed, skipping\n", path));
+    return TRUE;
+};
+
+// Precache an optional sound and return its path, or "" if it is missing.
+string(string path) clanring_precache_optional_sound =
+{
+    if (!clanring_asset_usable(path))
+    {
+        if (path != "")
+            dprint(sprintf("[assets] %s not installed, skipping\n", path));
+        return "";
+    }
+    precache_sound(path);
+    return path;
+};
+
 void(string full, string fallback) clanring_precache_compat_sound =
 {
     local string path;
@@ -357,17 +435,17 @@ string() clanring_flag_drop_sound =
 
 string() clanring_shard_model =
 {
-    return clanring_compat_model_path("progs/armshr.mdl", "progs/armor.mdl");
+    return clanring_optional_model_path("progs/armshr.mdl", "progs/armor.mdl");
 };
 
 string() clanring_shard_sound =
 {
-    return clanring_compat_sound_path("items/armsh1.wav", "");
+    return clanring_optional_sound_path("items/armsh1.wav", "");
 };
 
 string() clanring_vial_model =
 {
-    return clanring_compat_model_path("progs/h_mdls/pd_vial.mdl", "maps/b_bh10.bsp");
+    return clanring_optional_model_path("progs/h_mdls/pd_vial.mdl", "maps/b_bh10.bsp");
 };
 
 void() clanring_clear_player_runes =
@@ -1483,6 +1561,8 @@ void (void () dofunc, string item_name) utils_do_item =
 void (void () dofunc) utils_do_items =
 {
     utils_do_item(dofunc, "item_health");
+    utils_do_item(dofunc, "item_health_vial");
+    utils_do_item(dofunc, "item_armor_shard");
     utils_do_item(dofunc, "item_armor1");
     utils_do_item(dofunc, "item_armor2");
     utils_do_item(dofunc, "item_armorInv");
@@ -1501,6 +1581,18 @@ void (void () dofunc) utils_do_items =
     utils_do_item(dofunc, "item_artifact_envirosuit");
     utils_do_item(dofunc, "item_artifact_invisibility");
     utils_do_item(dofunc, "item_artifact_super_damage");
+};
+
+//
+//  D O  D R O P P E D  I T E M S
+//
+//  Do the same thing to all one-shot vials and shards from DropStuff and
+//  death shards. They never respawn, so resets remove them.
+//
+void (void () dofunc) utils_do_dropped_items =
+{
+    utils_do_item(dofunc, "item_drop_vial");
+    utils_do_item(dofunc, "item_drop_shard");
 };
 
 //
@@ -2536,7 +2628,8 @@ float (entity item) ffa_item_alpha_applies =
 
 	if ((item.classname == "item_armor1")
 	 || (item.classname == "item_armor2")
-	 || (item.classname == "item_armorInv"))
+	 || (item.classname == "item_armorInv")
+	 || (item.classname == "item_armor_shard"))
 		return TRUE;
 
 	if ((item.classname == "item_health")

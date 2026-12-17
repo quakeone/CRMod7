@@ -502,6 +502,7 @@ void() match_reset =
 
     // remove all backpacks
     utils_do_item(SUB_Remove, "item_backpack");
+    utils_do_dropped_items(SUB_Remove);
 
     // unready all players (also clears each player's ghost pointer)
     utils_do_players(match_unready_player);
@@ -1877,6 +1878,7 @@ void() match_begin =
     utils_do_projectiles(SUB_Remove);
 
     utils_do_item(SUB_Remove, "item_backpack");
+    utils_do_dropped_items(SUB_Remove);
     utils_do_arena_players(arena_fight_and_shoot);
     
     // Set the team size so that unwanted A-holes can't join in
@@ -4153,7 +4155,11 @@ void() match_pause =
 	utils_do_item(match_pause_item, "item_ffa_ghost_timer");
 	utils_do_item(match_pause_item, "item_ffa_ghost");
 	utils_do_item(match_pause_item, "item_backpack");
+	utils_do_dropped_items(match_pause_item);
 	utils_do_item(match_pause_item, "health_rot");	// megahealth rot clock
+	utils_do_item(match_pause_item, "DelayedUse");	// delayed relays (Overload sequence)
+	utils_do_item(match_pause_item, "button");	// button return / lockout clock
+	utils_do_item(match_pause_item, "trigger_multiple");	// wait lockout (Overload switch)
     //R00k added -start
     utils_do_flags(match_pause_item);
     utils_do_hook(match_pause_item);
@@ -4308,6 +4314,10 @@ void() match_unpause_player =
         self.rotthink 				= self.rotthink + clanring_match_pause_time;	// megahealth rot / regen-rune mega clock
     if (self.combo_time)
         self.combo_time 			= self.combo_time + clanring_match_pause_time;
+    if (self.heal_timer)
+        self.heal_timer 			= self.heal_timer + clanring_match_pause_time;	// trigger_heal cooldown
+    if (self.laser_finished)
+        self.laser_finished 		= self.laser_finished + clanring_match_pause_time;	// func_laser hit cooldown
 
     if ((self.style & CLANRING_OBSERVER) || self.deadflag)
         return;
@@ -4361,7 +4371,11 @@ void() match_abort_pause_timeout =
 	utils_do_item(match_unpause_item, "item_ffa_ghost_timer");
 	utils_do_item(match_unpause_item, "item_ffa_ghost");
 	utils_do_item(match_unpause_item, "item_backpack");
+	utils_do_dropped_items(match_unpause_item);
 	utils_do_item(match_unpause_item, "health_rot");	// megahealth rot clock
+	utils_do_item(match_unpause_item, "DelayedUse");
+	utils_do_item(match_unpause_item, "button");
+	utils_do_item(match_unpause_item, "trigger_multiple");
     utils_do_flags (match_unpause_item);
     utils_do_hook (match_unpause_item);
     utils_do_item(match_unpause_item, "item_rune");
@@ -4412,7 +4426,11 @@ void() match_unpause =
 	utils_do_item(match_unpause_item, "item_ffa_ghost_timer");
 	utils_do_item(match_unpause_item, "item_ffa_ghost");
 	utils_do_item(match_unpause_item, "item_backpack");
+	utils_do_dropped_items(match_unpause_item);
 	utils_do_item(match_unpause_item, "health_rot");	// megahealth rot clock
+	utils_do_item(match_unpause_item, "DelayedUse");
+	utils_do_item(match_unpause_item, "button");
+	utils_do_item(match_unpause_item, "trigger_multiple");
 
     //R00k added -start
     utils_do_flags (match_unpause_item);

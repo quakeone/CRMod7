@@ -223,6 +223,8 @@ void() make_breakable_templates_debris = {
 
 void() make_breakable_debris = {
 	local float i;
+	if (self.mdl_debris == "")
+		return;	// debris model not installed
 	i = 0;
 	while (i < self.cnt)
 	{
@@ -336,7 +338,8 @@ void () func_breakable_die = {
 		// ent.ltime = time;
 		ent.nextthink = time + 60;
 
-		sound(ent, CHAN_AUTO, self.noise1, 1, ATTN_NORM);
+		if (self.noise1 != "")
+			sound(ent, CHAN_AUTO, self.noise1, 1, ATTN_NORM);
 		// remove (self);
 	}
 
@@ -466,9 +469,15 @@ void () func_breakable = {
 	self.solid = SOLID_BSP;
 	self.movetype = MOVETYPE_PUSH;
 	setmodel (self, self.model);
-	self.mdl_debris = "progs/debris.mdl";
-	precache_model (self.mdl_debris);
-	precache_sound ("blob/hit1.wav");
+	// progs_dump debris; without it the breakable still breaks, just without pieces
+	if (clanring_optional_asset_missing("progs/debris.mdl"))
+		self.mdl_debris = "";
+	else
+	{
+		precache_model ("progs/debris.mdl");
+		self.mdl_debris = "progs/debris.mdl";
+	}
+	precache_drop_items(self.drop_item);
 
 	if (self.noise1 != "") precache_sound(self.noise1);
 // adding new default sounds for "simple" breakables in 1.2.0 -- dumptruck_ds
@@ -477,14 +486,14 @@ void () func_breakable = {
 		|| self.style == 24 || self.style == 31)
 		if !(self.noise1)
 	{
-		precache_sound("break/metal2.wav");
+		clanring_precache_optional_sound("break/metal2.wav");
 		self.noise1 = "break/metal2.wav";
 	}
 	if (self.style == 3 || self.style == 4 || self.style == 5)
 		if !(self.noise1)
 	{
-		precache_sound("break/wood1.wav");
-		precache_sound("break/wood2.wav");
+		clanring_precache_optional_sound("break/wood1.wav");
+		clanring_precache_optional_sound("break/wood2.wav");
 		if (random() > 0.6) // wood only randomized
 		self.noise1 = "break/wood1.wav";
 		else
@@ -494,7 +503,7 @@ void () func_breakable = {
 	if (self.style == 6 || self.style == 7 || self.style == 8 || self.style == 9 || self.style == 10)
 		if !(self.noise1)
 	{
-		precache_sound("break/metal1.wav");
+		clanring_precache_optional_sound("break/metal1.wav");
 		self.noise1 = "break/metal1.wav";
 	}
 	if (self.style == 1 || self.style == 2 || self.style == 13 || self.style == 14
@@ -502,8 +511,8 @@ void () func_breakable = {
 		|| self.style == 22 || self.style == 23)
 		if !(self.noise1)
 	{
-		precache_sound("break/stones1.wav");
-		precache_sound("break/bricks1.wav");
+		clanring_precache_optional_sound("break/stones1.wav");
+		clanring_precache_optional_sound("break/bricks1.wav");
 		if (random() > 0.6) // wood only randomized
 		self.noise1 = "break/bricks1.wav";
 		else
@@ -512,8 +521,8 @@ void () func_breakable = {
 	if (self.style == 25 || self.style == 26 || self.style == 27 || self.style == 28 || self.style == 29 || self.style == 30)
 		if !(self.noise1)
 	{
-		precache_sound("break/stones1.wav");
-		precache_sound("break/bricks1.wav");
+		clanring_precache_optional_sound("break/stones1.wav");
+		clanring_precache_optional_sound("break/bricks1.wav");
 		if (random() > 0.6) // wood only randomized
 		self.noise1 = "break/stones1.wav";
 		else
@@ -521,6 +530,10 @@ void () func_breakable = {
 	}
 	// else
 	// 	(self.noise1 = "blob/hit1.wav");
+
+	// default break sounds are progs_dump assets; stay silent without them
+	if (clanring_startswith(self.noise1, "break/") && !clanring_asset_usable(self.noise1))
+		self.noise1 = "";
 
 	if (!self.health)
 		self.health = 20;
@@ -633,14 +646,46 @@ void() func_laser_touch =
 	if (other.movetype == MOVETYPE_NOCLIP)
 			return;
 
-	if (other.takedamage && self.attack_finished < time)
+	// T_Damage already ignores these states, but would still zap, flash and push.
+	if (clanring_state & CLANRING_MATCH_PAUSED)
+		return;
+	if (!items_are_ready())
+		return;
+	if (other.leavemealone)
+		return;
+
+	// The cooldown belongs to the victim, so one player's hit never shields
+	// another. It is shared across fields: overlapping lasers hit no faster.
+	if (other.takedamage && other.laser_finished < time)
 	{
 		T_Damage (other, self, self, self.dmg);
 		// add "zap" sound when damage is dealt
 		sound (self, CHAN_WEAPON, self.noise2, 1, ATTN_NORM);
-		self.attack_finished = time + 0.333;
+		other.laser_finished = time + 0.333;
 	}
 
+};
+
+// Match start: put the field back in its spawn state. Only a field that was
+// switched gets a sound: silence on CHAN_VOICE when it goes off, so a looping
+// hum stops, and its noise again when it comes back on, so a hum restarts.
+void() func_laser_match_reset =
+{
+	if ((self.spawnflags & START_OFF) == self.match_reset_state)
+		return;
+
+	if (self.match_reset_state)
+	{
+		setorigin(self, '0 0 9000');
+		self.spawnflags = self.spawnflags | START_OFF;
+		sound (self, CHAN_VOICE, "misc/null.wav", 1, ATTN_NORM);
+	}
+	else
+	{
+		setorigin(self, '0 0 0');
+		self.spawnflags = self.spawnflags - (self.spawnflags & START_OFF);
+		sound (self, CHAN_VOICE, self.noise, 1, ATTN_NORM);
+	}
 };
 
 void () func_laser_use =
@@ -726,6 +771,8 @@ void () func_laser =
 
 	self.use = func_laser_use;
 	self.touch = func_laser_touch;
+	self.match_reset_state = self.spawnflags & START_OFF;
+	self.match_reset_entity = func_laser_match_reset;
 
 	if (self.spawnflags & START_OFF)
 		setorigin(self, '0 0 9000');
@@ -773,6 +820,15 @@ void() sparks_use =
 };
 
 void() make_sparks;
+
+// Match start: restore the spawn on/off state and drop a pending light-off
+// toggle, since the targeted lights reset to their own spawn state.
+void() sparks_match_reset =
+{
+	self.spawnflags = self.spawnflags - (self.spawnflags & START_OFF) + self.match_reset_state;
+	self.think = make_sparks;
+	self.nextthink = time + random()*0.1;
+};
 
 void() spark_turnofflight =
 {
@@ -829,12 +885,11 @@ void() make_sparks =
 		}
 		if (self.sounds == 1)
 			{
+				// noise defaults to dump/spark.wav at spawn; "" when that is missing
 				if (self.noise != "")
 					{
 					sound (self, CHAN_AUTO, self.noise, 1, ATTN_IDLE);
 					}
-				else
-					sound (self, CHAN_AUTO, "enforcer/enfstop.wav", 1, ATTN_IDLE);
 			}
 		SUB_UseTargets();
 		self.nextthink = time + 0.1 + random() * 0.1;
@@ -867,11 +922,16 @@ void() misc_sparks =
 	if (SUB_Inhibit ())  // new spawnflags for all entities -- iw
 		return;
 
-	precache_model ("progs/spark.mdl");
+	if (clanring_optional_asset_missing("progs/spark.mdl"))	// progs_dump asset
+	{
+		remove(self);
+		return;
+	}
+	precache_model("progs/spark.mdl");
 	if (!self.noise)
-	precache_sound ("dump/spark.wav");
+		self.noise = clanring_precache_optional_sound("dump/spark.wav");
 	else
-	precache_sound (self.noise);
+		precache_sound (self.noise);
 
 	if (!self.movedir)
 		self.movedir = '0 0 -30';
@@ -881,6 +941,8 @@ void() misc_sparks =
 		self.cnt = 15;
 
 	self.use = sparks_use;
+	self.match_reset_state = self.spawnflags & START_OFF;
+	self.match_reset_entity = sparks_match_reset;
 	self.nextthink = time + random()*0.1;
 	self.think = make_sparks;
 };

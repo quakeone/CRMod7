@@ -441,6 +441,7 @@ one point per second.
 
 float 	H_ROTTEN    = 1;
 float 	H_MEGA 		= 2;
+float 	H_VIAL 		= 3;	// healtype only: +5 overheal that decays, no Mega bookkeeping
 
 void() health_touch;
 void() item_megahealth_rot;
@@ -517,7 +518,7 @@ void() item_health_vial =
 	self.noise = self.snd_misc;
 
 	self.healamount = 5;
-	self.healtype = 2; // over heal and count down like mega health -- dumptruck_ds
+	self.healtype = H_VIAL; // over heal and count down like mega health -- dumptruck_ds
 	setsize (self, '-16 -16 0', '16 16 56');
 	if !(self.particles_offset)
 	self.particles_offset = '0 0 0';
@@ -549,10 +550,13 @@ void() health_touch =
 
 		if (!T_Heal (other, self.healamount, H_ROTTEN))
 			donttake = 1;
-		if (other.next_team != world)
-		{
-			other.next_team.pos1_z = (other.next_team.pos1_z + 1);
-		}
+	}
+	else if (self.healtype == H_VIAL)
+	{
+		if (other.health >= 250)
+			donttake = 1;
+		else if (!T_Heal (other, self.healamount, 1))
+			donttake = 1;
 	}
 	else
 	{
@@ -574,6 +578,11 @@ void() health_touch =
 		//MEGAHEALTH FIX
 		if (self.healtype == H_MEGA)
 		{
+			if (other.next_team != world)
+			{
+				other.next_team.pos1_z = (other.next_team.pos1_z + 1);
+			}
+
 			MakeHealthRot(other,self);// create rot entity R00k: fixed
 
 			other.items = other.items | IT_SUPERHEALTH;
@@ -594,12 +603,23 @@ void() health_touch =
 		}
 		else
 		{
+			if (self.healtype == H_VIAL)
+			{
+				// Start decay without the Mega delay; an active decay keeps its clock.
+				if ((other.health > other.max_health) && !(other.items & IT_SUPERHEALTH))
+				{
+					other.items = other.items | IT_SUPERHEALTH;
+					other.rotthink = time + 1;
+				}
+			}
+
 			if (deathmatch != 2 && deathmatch != 4 && deathmatch != 5)
 			{
 				self.nextthink = time + 20;
 				self.think = SUB_regen;
 			}
-			other.stats_item_health += 1;
+			if (self.healtype != H_VIAL)
+				other.stats_item_health += 1;
 		}
 
 		ffa_item_hide_or_ghost(self);
@@ -659,9 +679,11 @@ ARMOR
 void() shard_touch = // this from RMQ shard_touch
 {
 	// from Copper -- dumptruck_ds
+	if (!items_are_ready()) return;
 	if (!CheckValidTouch()) return;
 
 	local float c;
+	local string snd;
 
 	c = floor(other.armorvalue + self.armorvalue);
 
@@ -704,18 +726,21 @@ void() shard_touch = // this from RMQ shard_touch
 		}
 	}
 
-	self.solid = SOLID_NOT;
-	self.model = string_null;
-
-	if (deathmatch == 1)  // doesn't respawn in "deathmatch 2"
+	// same respawn rules as the other armors
+	if (deathmatch != 2 && deathmatch != 4 && deathmatch != 5)
 		self.nextthink = time + 20;
 	self.think = SUB_regen;
+	ffa_item_hide_or_ghost(self);
 
 	// sprint(other, "You got armor\n");
 	if (self.snd_misc != "")
 		sound_misc(other, CHAN_AUTO, self.snd_misc, 1, ATTN_NORM);	// armor touch sound
 	else
-		clanring_play_compat_sound(other, CHAN_AUTO, "items/armsh1.wav", "", 1, ATTN_NORM); // dumptruck_ds custom models and sounds END
+	{
+		snd = clanring_shard_sound();
+		if (snd != "")
+			sound(other, CHAN_AUTO, snd, 1, ATTN_NORM); // dumptruck_ds custom models and sounds END
+	}
 
 	stuffcmd (other, "bf\n");
 
@@ -838,8 +863,8 @@ void() item_armor_shard =
 	precache_body_model (clanring_shard_model());
 	if (self.snd_misc != "")
 		precache_sound (self.snd_misc);
-	else
-		clanring_precache_compat_sound("items/armsh1.wav", "");
+	else if (clanring_shard_sound() != "")
+		precache_sound (clanring_shard_sound());
 	body_model (clanring_shard_model());
 
 	if !(self.skin) // dumptruck_ds custom models and sounds END
@@ -3096,19 +3121,16 @@ void() DropKey1 =
 
 	if (world.worldtype == WORLDTYPE_MEDIEVAL)
 	{
-		precache_model ("progs/w_s_key.mdl");
 		setmodel (item, "progs/w_s_key.mdl");
 		item.noise = "misc/medkey.wav";
 	}
 	else if (world.worldtype == WORLDTYPE_METAL)
 	{
-		precache_model ("progs/m_s_key.mdl");
 		setmodel (item, "progs/m_s_key.mdl");
 			item.noise = clanring_vote_pass_sound();
 	}
 	else if (world.worldtype == WORLDTYPE_BASE)
 	{
-		precache_model2 ("progs/b_s_key.mdl");
 		setmodel (item, "progs/b_s_key.mdl");
 			item.noise = clanring_flag_drop_sound();
 	}
@@ -3135,19 +3157,16 @@ void() DropKey2 =
 
 	if (world.worldtype == WORLDTYPE_MEDIEVAL)
 	{
-		precache_model ("progs/w_g_key.mdl");
 		setmodel (item, "progs/w_g_key.mdl");
 		item.noise = "misc/medkey.wav";
 	}
 	else if (world.worldtype == WORLDTYPE_METAL)
 	{
-		precache_model ("progs/m_g_key.mdl");
 		setmodel (item, "progs/m_g_key.mdl");
 			item.noise = clanring_vote_pass_sound();
 	}
 	else if (world.worldtype == WORLDTYPE_BASE)
 	{
-		precache_model ("progs/b_g_key.mdl");
 		setmodel (item, "progs/b_g_key.mdl");
 			item.noise = clanring_flag_drop_sound();
 	}
@@ -3161,32 +3180,102 @@ void() DropKey2 =
 	item.touch = key_touch;
 };
 
+// Dropped vials and shards are one-shot: taken once, removed when they
+// expire, and cleared on match and round resets with the backpacks.
+float DROPPED_ITEM_LIFETIME = 30;
+
+//
+// Precache what DropStuff can spawn for this drop_item value. Must run from a
+// spawn function; DropStuff runs mid-game, where precaching is an error.
+// Keys, vials and shards are all covered.
+//
+void(float drop) precache_drop_items =
+{
+	if ((drop == 1) || (drop == 2))
+	{
+		// keys look and sound like the world type, as in DropKey1 and DropKey2
+		if (world.worldtype == WORLDTYPE_MEDIEVAL)
+		{
+			if (drop == 1)
+				precache_model ("progs/w_s_key.mdl");
+			else
+				precache_model ("progs/w_g_key.mdl");
+			precache_sound ("misc/medkey.wav");
+		}
+		else if (world.worldtype == WORLDTYPE_METAL)
+		{
+			if (drop == 1)
+				precache_model ("progs/m_s_key.mdl");
+			else
+				precache_model ("progs/m_g_key.mdl");
+			clanring_precache_compat_sound("misc/runekey.wav", "misc/medkey.wav");
+		}
+		else if (world.worldtype == WORLDTYPE_BASE)
+		{
+			if (drop == 1)
+				precache_model ("progs/b_s_key.mdl");
+			else
+				precache_model ("progs/b_g_key.mdl");
+			clanring_precache_compat_sound("misc/basekey.wav", "misc/medkey.wav");
+		}
+	}
+	if ((drop == 3) || (drop == 5) || (drop == 6))
+	{
+		if (clanring_vial_model() != "")
+			precache_model(clanring_vial_model());
+		precache_sound("items/r_item1.wav");
+	}
+	if ((drop == 4) || (drop == 5) || (drop == 6))
+	{
+		if (clanring_shard_model() != "")
+			precache_model(clanring_shard_model());
+		if (clanring_shard_sound() != "")
+			precache_sound(clanring_shard_sound());
+	}
+};
+
+void() DropVialTouch =
+{
+	if (!items_are_ready())
+		return;
+	if (!CheckValidTouch())
+		return;
+	if (!T_Heal (other, self.healamount, 0))
+		return;
+
+	sound (other, CHAN_ITEM, self.noise, 1, ATTN_NORM);
+	stuffcmd(other, "bf\n");
+	remove(self);
+};
+
 void() DropVial = //
 {
 	local entity	item;
 
 	item = spawn();
+	item.classname = "item_drop_vial";
 	item.origin = self.origin - '0 0 24';
 
 	item.velocity_z = 300;
 	item.velocity_x = -100 + (random() * 200);
 	item.velocity_y = -100 + (random() * 200);
 
-	precache_model(clanring_vial_model());
 	setmodel(item, clanring_vial_model());
+	item.flags = FL_ITEM;
 	item.solid = SOLID_TRIGGER;
 	item.movetype = MOVETYPE_TOSS;
 	setsize (item, '-16 -16 0', '16 16 56');
-	item.touch = health_touch;
+	item.touch = DropVialTouch;
 	item.healamount = 5;
-	item.healtype = 0;
 	item.noise = "items/r_item1.wav";
-
-	StartItem ();
+	item.think = SUB_Remove;
+	item.nextthink = time + DROPPED_ITEM_LIFETIME;
 };
 
 void() DropShardTouch =
 {
+	if (!items_are_ready())
+		return;
 	if (CheckValidTouch() == FALSE)
 		return;
 
@@ -3242,6 +3331,7 @@ void(vector o, float a) DropShard = //
 
 	item = spawn();
 
+	item.classname = "item_drop_shard";
 	item.owner = item;
 	item.origin = o + '0 0 24';
 	item.armorvalue = a;
@@ -3256,11 +3346,17 @@ void(vector o, float a) DropShard = //
 	item.touch = DropShardTouch;	// R00k
 	item.snd_misc = clanring_shard_sound();
 	item.flags = FL_ITEM;		// make extra wide
+	item.think = SUB_Remove;
+	item.nextthink = time + DROPPED_ITEM_LIFETIME;
 };
 
 void() DropStuff =
 {
 	local float	rand_drop;
+
+	// No bonus vials or shards in arena play (CA, Wipeout, RA, DMM4, Airshot).
+	if ((self.drop_item >= 3) && mode_is_arena())
+		return;
 
 	if (self.drop_item == 1)
 		{

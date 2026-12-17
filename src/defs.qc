@@ -539,6 +539,7 @@ float   AS_MISSILE              = 4;
 .entity         trigger_field;  // door's trigger entity
 .string         spawn_door_message;
 .void()         match_reset_entity;     // restores a map mechanism at match start
+.float          match_reset_state;      // spawn-time on/off state that match_reset_entity restores
 .string         noise4;
 
 //

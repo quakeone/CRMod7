@@ -260,6 +260,23 @@ void() light_use =
 	}
 };
 
+// Match start: cancel a fade and put a switchable light back in its spawn state.
+void() light_match_reset =
+{
+	self.nextthink = 0;
+	self.spawnflags = self.spawnflags - (self.spawnflags & START_OFF) + self.match_reset_state;
+	if (self.spawnflags & START_OFF)
+	{
+		self.count = 0;
+		lightstyle(self.style, "a");
+	}
+	else
+	{
+		self.count = 12;
+		lightstyle(self.style, lightstyle_lookup(self.style2));
+	}
+};
+
 /*QUAKED light (0 1 0) (-8 -8 -8) (8 8 8) START_OFF
 Non-displayed light.
 Default light value is 300
@@ -281,6 +298,8 @@ void() light =
 	if (self.style >= 32)
 	{
 		self.use = light_use;
+		self.match_reset_state = self.spawnflags & START_OFF;
+		self.match_reset_entity = light_match_reset;
 		if (self.spawnflags & START_OFF)
 		{
 			self.count = 0;
@@ -307,6 +326,8 @@ void() light_fluoro =
 	if (self.style >= 32)
 	{
 		self.use = light_use;
+		self.match_reset_state = self.spawnflags & START_OFF;
+		self.match_reset_entity = light_match_reset;
 		if (self.spawnflags & START_OFF)
 			lightstyle(self.style, "a");
 		else
@@ -975,6 +996,13 @@ void() func_togglevisiblewall_use =
 
 };
 
+// Match start: show or hide the wall as it was at spawn.
+void() func_togglevisiblewall_match_reset =
+{
+	if (self.state != self.match_reset_state)
+		func_togglevisiblewall_use();
+};
+
 void() func_togglevisiblewall =
 {
 	if (SUB_Inhibit ())  // new spawnflags for all entities -- iw
@@ -982,6 +1010,7 @@ void() func_togglevisiblewall =
 
 	self.angles = '0 0 0';
 	self.use = func_togglevisiblewall_use;
+	self.match_reset_entity = func_togglevisiblewall_match_reset;
 
 	self.origmodel = self.model;
 
@@ -994,6 +1023,7 @@ void() func_togglevisiblewall =
 	}
 
 	func_togglevisiblewall_use();
+	self.match_reset_state = self.state;	// state after spawn: 1 visible, 0 hidden
 
 };
 

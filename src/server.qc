@@ -1020,8 +1020,10 @@ void () clanring_init_world =
 
     if (clanring_gameconfig & CLANRING_DROP_DEATH_SHARDS)
     {
-        clanring_precache_compat_model("progs/armshr.mdl", "progs/armor.mdl");
-        clanring_precache_compat_sound("items/armsh1.wav", "");
+        if (clanring_shard_model() != "")
+            precache_model(clanring_shard_model());
+        if (clanring_shard_sound() != "")
+            precache_sound(clanring_shard_sound());
     }
 
     // schedule the config files for a bit later so that they don't

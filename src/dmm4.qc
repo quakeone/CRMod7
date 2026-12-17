@@ -181,6 +181,7 @@ void () dmm4_main_loop =
 				if (boss.count == 9)
 				{
 					utils_do_item(SUB_Remove, "item_backpack");
+					utils_do_dropped_items(SUB_Remove);
 					arena_ready_players ();
 				}
 				else if (boss.count == 8)

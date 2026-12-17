@@ -27,6 +27,16 @@ void() play_sound_use =
       }
    };
 
+// Match start: silence a toggled loop so it starts off, as it did at spawn.
+void() play_sound_triggered_match_reset =
+   {
+   if (self.state)
+      {
+      self.state = 0;
+      sound (self, self.impulse, "misc/null.wav", self.volume, self.speed);
+      }
+   };
+
 void() PlaySoundThink =
    {
    local float t;
@@ -74,6 +84,8 @@ void() play_sound_triggered =
       if (self.impulse == 0)
          self.impulse = 7;
    self.use = play_sound_use;
+   if (self.spawnflags & 1)
+      self.match_reset_entity = play_sound_triggered_match_reset;
    };
 
 /*QUAKED play_sound (0.3 0.1 0.6) (-8 -8 -8) (8 8 8)
@@ -367,7 +379,12 @@ void() play_mflash =
   if (SUB_Inhibit ())  // new spawnflags for all entities -- iw
     return;
 
-  precache_model ("progs/s_null.spr");
+  if (clanring_optional_asset_missing("progs/s_null.spr"))  // progs_dump asset
+  {
+    remove(self);
+    return;
+  }
+  precache_model("progs/s_null.spr");
   if (self.noise != "") precache_sound (self.noise);
 
       setmodel (self, "progs/s_null.spr");
@@ -388,13 +405,15 @@ void() bfield_toggle =
     {
         self.state = 1;
         self.effects = self.effects | EF_BRIGHTFIELD;
-        sound (self, CHAN_AUTO, self.noise, 1, ATTN_NORM);
+        if (self.noise != "")
+            sound (self, CHAN_AUTO, self.noise, 1, ATTN_NORM);
     }
     else
     {
         self.state = 0;
         self.effects = self.effects - (self.effects & EF_BRIGHTFIELD);
-        sound (self, CHAN_AUTO, self.noise, 1, ATTN_NORM);
+        if (self.noise != "")
+            sound (self, CHAN_AUTO, self.noise, 1, ATTN_NORM);
     }
 };
 
@@ -408,7 +427,12 @@ void() play_bfield =
   if (SUB_Inhibit ())  // new spawnflags for all entities -- iw
     return;
 
-  precache_model ("progs/s_null.spr");
+  if (clanring_optional_asset_missing("progs/s_null.spr"))  // progs_dump asset
+  {
+    remove(self);
+    return;
+  }
+  precache_model("progs/s_null.spr");
   if (self.noise != "") precache_sound (self.noise);
 
       setmodel (self, "progs/s_null.spr");
@@ -431,13 +455,15 @@ void() brlight_toggle = //dumptruck_ds -- thanks to c0burn
     {
         self.state = 1;
         self.effects = self.effects | EF_BRIGHTLIGHT;
-        sound (self, CHAN_AUTO, self.noise, 1, ATTN_NORM);
+        if (self.noise != "")
+            sound (self, CHAN_AUTO, self.noise, 1, ATTN_NORM);
     }
     else
     {
         self.state = 0;
         self.effects = self.effects - (self.effects & EF_BRIGHTLIGHT);
-        sound (self, CHAN_AUTO, self.noise, 1, ATTN_NORM);
+        if (self.noise != "")
+            sound (self, CHAN_AUTO, self.noise, 1, ATTN_NORM);
     }
 };
 
@@ -451,7 +477,12 @@ void() play_brlight =
   if (SUB_Inhibit ())  // new spawnflags for all entities -- iw
     return;
 
-  precache_model ("progs/s_null.spr");
+  if (clanring_optional_asset_missing("progs/s_null.spr"))  // progs_dump asset
+  {
+    remove(self);
+    return;
+  }
+  precache_model("progs/s_null.spr");
   if (self.noise != "") precache_sound (self.noise);
 
       setmodel (self, "progs/s_null.spr");
@@ -472,13 +503,15 @@ void() dim_toggle =
     {
         self.state = 1;
         self.effects = self.effects | EF_DIMLIGHT;
-        sound (self, CHAN_AUTO, self.noise, 1, ATTN_NORM);
+        if (self.noise != "")
+            sound (self, CHAN_AUTO, self.noise, 1, ATTN_NORM);
     }
     else
     {
         self.state = 0;
         self.effects = self.effects - (self.effects & EF_DIMLIGHT);
-        sound (self, CHAN_AUTO, self.noise, 1, ATTN_NORM);
+        if (self.noise != "")
+            sound (self, CHAN_AUTO, self.noise, 1, ATTN_NORM);
     }
 };
 
@@ -492,7 +525,12 @@ void() play_dimlight =
   if (SUB_Inhibit ())  // new spawnflags for all entities -- iw
     return;
 
-  precache_model ("progs/s_null.spr");
+  if (clanring_optional_asset_missing("progs/s_null.spr"))  // progs_dump asset
+  {
+    remove(self);
+    return;
+  }
+  precache_model("progs/s_null.spr");
   if (self.noise != "") precache_sound (self.noise);
 
       setmodel (self, "progs/s_null.spr");
@@ -524,6 +562,11 @@ void() gib_head_demon =
 	if (SUB_Inhibit ())  // new spawnflags for all entities -- iw
 		return;
 
+	if (clanring_optional_asset_missing("progs/h_demon.mdl"))
+	{
+		remove(self);
+		return;
+	}
 	precache_model("progs/h_demon.mdl");
 	setmodel(self, "progs/h_demon.mdl");
         self.frame = 0;
@@ -549,6 +592,11 @@ void() gib_head_dog =
 	if (SUB_Inhibit ())  // new spawnflags for all entities -- iw
 		return;
 
+	if (clanring_optional_asset_missing("progs/h_dog.mdl"))
+	{
+		remove(self);
+		return;
+	}
 	precache_model("progs/h_dog.mdl");
 	setmodel(self, "progs/h_dog.mdl");
         self.frame = 0;  //was 1 -- dumptruck_ds
@@ -574,6 +622,11 @@ void() gib_head_army =
 	if (SUB_Inhibit ())  // new spawnflags for all entities -- iw
 		return;
 
+	if (clanring_optional_asset_missing("progs/h_guard.mdl"))
+	{
+		remove(self);
+		return;
+	}
 	precache_model("progs/h_guard.mdl");
 	setmodel(self, "progs/h_guard.mdl");
         self.frame = 0;
@@ -598,6 +651,11 @@ void() gib_head_hell_knight =
 	if (SUB_Inhibit ())  // new spawnflags for all entities -- iw
 		return;
 
+	if (clanring_optional_asset_missing("progs/h_hellkn.mdl"))
+	{
+		remove(self);
+		return;
+	}
 	precache_model("progs/h_hellkn.mdl");
 	setmodel(self, "progs/h_hellkn.mdl");
         self.frame = 0;
@@ -622,6 +680,11 @@ void() gib_head_knight =
 	if (SUB_Inhibit ())  // new spawnflags for all entities -- iw
 		return;
 
+	if (clanring_optional_asset_missing("progs/h_knight.mdl"))
+	{
+		remove(self);
+		return;
+	}
 	precache_model("progs/h_knight.mdl");
 	setmodel(self, "progs/h_knight.mdl");
         self.frame = 0;
@@ -647,6 +710,11 @@ void() gib_head_enforcer =
 	if (SUB_Inhibit ())  // new spawnflags for all entities -- iw
 		return;
 
+	if (clanring_optional_asset_missing("progs/h_mega.mdl"))
+	{
+		remove(self);
+		return;
+	}
 	precache_model("progs/h_mega.mdl");
 	setmodel(self, "progs/h_mega.mdl");
         self.frame = 0;
@@ -671,6 +739,11 @@ void() gib_head_ogre =
 	if (SUB_Inhibit ())  // new spawnflags for all entities -- iw
 		return;
 
+	if (clanring_optional_asset_missing("progs/h_ogre.mdl"))
+	{
+		remove(self);
+		return;
+	}
 	precache_model("progs/h_ogre.mdl");
 	setmodel(self, "progs/h_ogre.mdl");
         self.frame = 0;
@@ -695,6 +768,11 @@ void() gib_head_player =
 	if (SUB_Inhibit ())  // new spawnflags for all entities -- iw
 		return;
 
+	if (clanring_optional_asset_missing("progs/h_player.mdl"))
+	{
+		remove(self);
+		return;
+	}
 	precache_model("progs/h_player.mdl");
 	setmodel(self, "progs/h_player.mdl");
         self.frame = 0;
@@ -719,6 +797,11 @@ void() gib_head_shalrath =
 	if (SUB_Inhibit ())  // new spawnflags for all entities -- iw
 		return;
 
+	if (clanring_optional_asset_missing("progs/h_shal.mdl"))
+	{
+		remove(self);
+		return;
+	}
 	precache_model("progs/h_shal.mdl");
 	setmodel(self, "progs/h_shal.mdl");
         self.frame = 0;
@@ -743,6 +826,11 @@ void() gib_head_shambler =
 	if (SUB_Inhibit ())  // new spawnflags for all entities -- iw
 		return;
 
+        if (clanring_optional_asset_missing("progs/h_shams.mdl"))
+        {
+        	remove(self);
+        	return;
+        }
         precache_model("progs/h_shams.mdl");
         setmodel(self, "progs/h_shams.mdl");
         self.frame = 0; //was 1, caused an error -- dumptruck_ds
@@ -767,6 +855,11 @@ void() gib_head_wizard =
 	if (SUB_Inhibit ())  // new spawnflags for all entities -- iw
 		return;
 
+	if (clanring_optional_asset_missing("progs/h_wizard.mdl"))
+	{
+		remove(self);
+		return;
+	}
 	precache_model("progs/h_wizard.mdl");
 	setmodel(self, "progs/h_wizard.mdl");
         self.frame = 0;
@@ -1052,7 +1145,19 @@ void() heal_touch =
   if (self.estate != STATE_ACTIVE)
     return;
   if (other.movetype == MOVETYPE_NOCLIP) // from Copper -- dumptruck_ds
-    return FALSE;
+    return;
+  // No healing in arena play (CA, Wipeout, RA, DMM4, Airshot), while paused,
+  // in prewar, pre-fight or the FFA start lock.
+  if (mode_is_arena())
+    return;
+  if (clanring_state & CLANRING_MATCH_PAUSED)
+    return;
+  if (!items_are_ready())
+    return;
+  if (other.leavemealone)
+    return;
+  if (other.health <= 0)	// gibbable corpses take damage but cannot be healed
+    return;
 	if(self.spawnflags & HEAL_PLAYER_ONLY && other.classname != "player")
 		return;
 	if(self.spawnflags & HEAL_MONSTER_ONLY && !(other.flags & FL_MONSTER))
