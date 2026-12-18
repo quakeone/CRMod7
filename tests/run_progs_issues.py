@@ -70,6 +70,7 @@ def main():
         bsp.extend(entities)
         (mod / "maps/progs_issues_test.bsp").write_bytes(bsp)
         (mod / "progs/s_null.spr").write_bytes(null_sprite())
+        (mod / "progs/pi_loose.spr").write_bytes(null_sprite())  # loose, not in any pak
 
         world = source / "world.qc"
         code, count = re.subn(r"(void\s*\(\s*\)\s*)worldspawn(\s*=)",

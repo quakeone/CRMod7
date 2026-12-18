@@ -442,6 +442,20 @@ void() worldspawn =
     cvar_set("sv_pak0_only", "1");
     clanring_refresh_pak0_only();
     pi_check(!clanring_asset_usable("progs/s_null.spr"), "pak0-only accepted a progs_dump sprite");
+
+    // pak0 detection: stock files are found inside id1/pak0.pak even though
+    // QSS-M's whichpack only names the gamedir.
+    pi_check(clanring_asset_is_pak0("maps/b_bh10.bsp"), "pak0 bsp not detected");
+    pi_check(clanring_asset_is_pak0("progs/player.mdl"), "pak0 model not detected");
+    pi_check(clanring_asset_is_pak0("items/r_item1.wav"), "pak0 sound not detected");
+    pi_check(!clanring_asset_is_pak0("progs/pi_loose.spr"), "loose mod file taken for pak0");
+    pi_check(!clanring_asset_is_pak0("progs/not_installed.mdl"), "missing file taken for pak0");
+    if (whichpack("maps/e2m1.bsp") != "")
+        pi_check(!clanring_asset_is_pak0("maps/e2m1.bsp"), "pak1 map taken for pak0");
+    pi_check(clanring_compat_model_path("progs/armor.mdl", "") == "progs/armor.mdl", "pak0-only dropped a stock model");
+    pi_check(clanring_compat_model_path("progs/h_mdls/pd_vial.mdl", "maps/b_bh10.bsp") == "maps/b_bh10.bsp", "pak0-only skipped the stock fallback");
+    pi_check(clanring_compat_sound_path("items/r_item1.wav", "") == "items/r_item1.wav", "pak0-only dropped a stock sound");
+    pi_check(clanring_compat_sound_path("misc/basekey.wav", "misc/medkey.wav") == "misc/medkey.wav", "pak0-only skipped the stock sound fallback");
     e = pi_spawn("play_dimlight", play_dimlight);
     pi_check(wasfreed(e), "pak0-only kept an effect entity");
     pi_check(clanring_vial_model() == "maps/b_bh10.bsp", "pak0-only vial model is not the stock box");

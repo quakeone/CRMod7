@@ -218,6 +218,32 @@ float(string path) clanring_known_non_pak0_asset =
     return FALSE;
 };
 
+// TRUE when the full package path pkg (e.g. "id1/pak0.pak") contains path.
+float(string path, string pkg) clanring_package_has_file =
+{
+    local searchhandle h;
+    local float found;
+
+    // QSS-M already matches pak entries without case; this covers FTE.
+    h = search_begin(path, SB_FULLPACKAGEPATH | SB_CASEINSENSITIVE, TRUE, pkg);
+    if (h < 0)
+        return FALSE;
+    found = (search_getsize(h) > 0);
+    search_end(h);
+    return found;
+};
+
+// QSS-M's whichpack names only the gamedir ("id1"), never the pak, so pak0 is
+// found with a file search limited to that package instead.
+float(string path) clanring_file_in_pak0 =
+{
+    if (!checkextension("DP_QC_FS_SEARCH_PACKFILE"))
+        return FALSE;
+    if (clanring_package_has_file(path, "id1/pak0.pak"))
+        return TRUE;
+    return clanring_package_has_file(path, "id1/paks/pak0.pak");
+};
+
 float(string path) clanring_asset_is_pak0 =
 {
     local string pkg;
@@ -234,7 +260,8 @@ float(string path) clanring_asset_is_pak0 =
         return TRUE;
 
     n = strlen(path);
-    pkg = whichpack(path);
+    lookup = path;
+    pkg = whichpack(lookup);
     if ((!pkg || pkg == "") && n >= 4 && substring(path, n - 4, 4) == ".wav")
     {
         lookup = strcat("sound/", path);
@@ -251,6 +278,10 @@ float(string path) clanring_asset_is_pak0 =
         return TRUE;
     if (strstrofs(pkg, "\\pak0.pak", 0) >= 0)
         return TRUE;
+
+    // A bare gamedir name says the file exists but not which pak holds it.
+    if (strstrofs(pkg, ".pak", 0) < 0 && strstrofs(pkg, ".pk3", 0) < 0)
+        return clanring_file_in_pak0(lookup);
 
     return FALSE;
 };
@@ -311,8 +342,9 @@ float(string path) clanring_asset_usable =
 
 // Like clanring_compat_model_path, but also falls back on normal installs
 // that lack the full model, so clients without it can still join. The
-// fallback must be a stock model that worldspawn always precaches; it is
-// returned unprobed because QSS-M's whichpack cannot tell pak0 from pak1.
+// fallback must be a stock model that worldspawn always precaches. It is
+// returned without probing, so an engine that cannot search packages still
+// gets a model instead of "", which precache_model and setmodel reject.
 string(string full, string fallback) clanring_optional_model_path =
 {
     if (clanring_asset_usable(full))
