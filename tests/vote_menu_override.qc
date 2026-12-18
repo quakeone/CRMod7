@@ -19,6 +19,29 @@ void(float n) vote_menu_set_active =
     }
 };
 
+void() vote_menu_check_intermission =
+{
+    entity p = find(world, classname, "player");
+    vote_menu_assert(intermission_running && intermission_exittime > time,
+        "passed FFA nextmap opens a timed intermission");
+    vote_menu_assert(!p.map_vote_slot && !p.next_vote_time && !map_choices[2],
+        "the map ballot starts clean");
+    tokenize(vote_map_choices[1]);
+    vote_menu_assert(argv(0) == "big1" && nextmap == "big1" && VOTE_MENU_SCREEN[0] != "",
+        "intermission offers a ballot sized for the players at game end");
+    entity timer = self;
+    self = p;
+    self.impulse = 2;
+    IntermissionThink();
+    vote_menu_assert(vote_menu_display == VOTE_MENU_SCREEN[0], "the player sees the map ballot");
+    vote_menu_assert(self.map_vote_slot == 2 && map_choices[2] == 1,
+        "the intermission ballot accepts a non-default map");
+    self = timer;
+
+    print(sprintf("VOTE MENU TEST PASSED: %g checks\n", vote_menu_checks));
+    localcmd("quit\n");
+};
+
 void() worldspawn =
 {
     float i, width, name_width, title_width;
@@ -401,6 +424,45 @@ void() worldspawn =
     vote_menu_assert(VoteMenu_Init() == 1, "unsized rotation keeps slot 1 on the next map");
     VoteMenu_Cleanup();
 
-    print(sprintf("VOTE MENU TEST PASSED: %g checks\n", vote_menu_checks));
-    localcmd("quit\n");
+    // Public team modes and special modes keep their direct map change.
+    clanring_playmode = CLANRING_NORMAL_MODE;
+    cvar_set("teamplay", "2");
+    vote_menu_assert(!votables_nextmap_intermission(), "team DM keeps direct nextmap");
+    cvar_set("teamplay", "0");
+    clanring_playmode = CLANRING_NORMAL_MODE | CLANRING_CAPTURE_THE_FLAG;
+    vote_menu_assert(!votables_nextmap_intermission(), "public CTF keeps direct nextmap");
+    clanring_playmode = CLANRING_NORMAL_MODE | CLANRING_HH_MODE;
+    vote_menu_assert(!votables_nextmap_intermission(), "Head Hunters keeps direct nextmap");
+    clanring_playmode = CLANRING_RA_MODE;
+    vote_menu_assert(!votables_nextmap_intermission(), "Rocket Arena keeps direct nextmap");
+    clanring_playmode = CLANRING_PRACTICE_MODE;
+    vote_menu_assert(!votables_nextmap_intermission(), "practice keeps direct nextmap");
+
+    // Pass a real nextmap poll. The roster grows between the request and
+    // the majority, so intermission should rebuild the ballot for eight.
+    precache_sound("misc/menu1.wav");
+    precache_sound("misc/runekey.wav");
+    clanring_playmode = CLANRING_NORMAL_MODE;
+    clanring_levelcount = -1;
+    vote_menu_mapsizes_loaded = 7;
+    vote_menu_set_active(2);
+    clanring_level = 1;
+    VoteMenu_Init();
+    nextmap = strzone("small1");
+    self = find(world, classname, "player");
+    self.map_vote_slot = 2;
+    self.next_vote_time = time + 5;
+    map_choices[2] = 1;
+    votables_request_vote_exit();
+    vote_menu_assert(clanring_request && !gameover, "nextmap waits for a majority");
+    vote_menu_assert(strstrofs(clanring_request.noise1, "map voting") >= 0
+        && strstrofs(clanring_request.noise2, "default") >= 0, "poll describes the ballot and its default");
+    vote_menu_set_active(8);
+    for (self = find(self, classname, "player"); self && clanring_request; self = find(self, classname, "player"))
+        vote_yes();
+    self = world;
+    vote_menu_assert(!clanring_request && gameover, "a passed FFA nextmap ends the current game");
+    entity check = spawn();
+    check.think = vote_menu_check_intermission;
+    check.nextthink = time + 0.2;
 };

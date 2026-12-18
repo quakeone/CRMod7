@@ -1611,12 +1611,27 @@ void(entity player_owner) q14ever_spawn_penis;
 // External QuakeTag entity (defined in quaketag.qc)
 entity crmod_qtag_it;
 
+float() votables_nextmap_intermission =
+{
+	return (clanring_playmode & CLANRING_NORMAL_MODE)
+		&& !(clanring_playmode & (CLANRING_CAPTURE_THE_FLAG | CLANRING_HH_MODE
+			| CLANRING_MATCH_MODE | CLANRING_PRACTICE_MODE))
+		&& !mode_is_arena() && cvar("teamplay") <= 0;
+};
+
 void() votables_vote_exit =
 {
-	if (clanring_levelcount == -1)
+	if (clanring_levelcount != -1)
+		return;
+
+	if (votables_nextmap_intermission())
 	{
-		GotoNextMap();
+		// A limit may have ended the game while the poll was open.
+		if (!gameover && !intermission_running)
+			NextLevel();
 	}
+	else
+		GotoNextMap();
 };
 
 string() votables_nextlevel_vote_label =
@@ -1693,17 +1708,21 @@ void() votables_request_vote_exit =
 		VoteMenu_RefreshNextmapLive();
 
 	if (self.style & CLANRING_ADMINISTRATOR)
-		votables_vote_exit();
+		GotoNextMap();
 	else
 	{
 		if (nextmap == "")
 			clanring_nextlevel_config();
 
-		string nextlevel_label = votables_nextlevel_vote_label();
-		string nextlevel_caption = sprintf("%s.", nextlevel_label);
 		string newstate = "exit to ";
+		string nextlevel_caption = votables_nextlevel_vote_label();
+		if (votables_nextmap_intermission())
+		{
+			newstate = "end the game and open map voting";
+			nextlevel_caption = nextmap == "" ? "" : strcat(" - default ", nextlevel_caption);
+		}
 
-		sprint(self,"\byou have voted to exit to the ", nextlevel_label, ".\n\botherwise, use WARP to specify map.\n");
+		sprint(self,"\byou have voted to ", newstate, nextlevel_caption, ".\n\botherwise, use WARP to specify map.\n");
 
 		if (vote_init(newstate, nextlevel_caption, votables_vote_exit, "nextmap"))
 			vote_yes();

@@ -1697,7 +1697,7 @@ RULES
 
 /*
 go to the next level for deathmatch
-only called if a time or frag limit has expired
+Called when a time or frag limit expires or an FFA DM nextmap vote passes.
 */
 void() NextLevel =
 {

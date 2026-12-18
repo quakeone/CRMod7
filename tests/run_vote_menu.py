@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise production vote menu alignment in a temporary QSS-M dedicated server.
+"""Exercise the vote menu and nextmap transition in a temporary QSS-M dedicated server.
 
 Usage: python3 tests/run_vote_menu.py --engine /path/to/QSS-M --pak0 /path/to/id1/pak0.pak
 """
@@ -43,6 +43,18 @@ def main():
         for path in (repo / "src").iterdir():
             if path.suffix in {".qc", ".src"}:
                 shutil.copy2(path, source / path.name)
+
+        # Fake players have no network channel. Capture the displayed ballot
+        # and suppress outbound console messages and sound commands.
+        extensions = source / "fteextensions.qc"
+        code = extensions.read_text(encoding="latin1")
+        code, count = re.subn(r"(\b(?:stuffcmd|sprint)\s*=)\s*#(?:21|24);", r"\1 {};", code)
+        assert count == 3
+        code, count = re.subn(r"(\bcenterprint\s*=)\s*#73;", r"\1 { vote_menu_display = text; };", code)
+        assert count == 1
+        code, count = re.subn(r"(\bvoid\s+end_sys_fields\s*;)", r"\1\nstring vote_menu_display;", code)
+        assert count == 1
+        extensions.write_text(code, encoding="latin1")
 
         # Keep real BSP geometry but omit unrelated map entities and startup.
         with args.pak0.open("rb") as pak:
