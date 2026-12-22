@@ -131,6 +131,21 @@ void() func_bob_off =
 };
 
 //----------------------------------------------------------------------
+// Stop a triggered bob where the map placed it, ready to be started again.
+void() func_bob_match_reset =
+{
+	if (!(self.style & 1) || self.use == func_bob_on)
+		return;		// always on, or not started
+
+	self.think = SUB_Null;
+	self.nextthink = -1;
+	self.attack_timer = 0;
+	self.lefty = 0;
+	func_bob_off();
+	setorigin (self, self.pos1);
+};
+
+//----------------------------------------------------------------------
 void() func_bob =
 {
 	if (SUB_Inhibit ())  // new spawnflags for all entities -- iw
@@ -170,6 +185,9 @@ void() func_bob =
 	// Setup Entity State functionality - Nope! (RennyC)
 	// if (self.targetname != "")
 	// 	self.use = func_bob_on;
+
+	self.pos1 = self.origin;
+	self.match_reset_entity = func_bob_match_reset;
 
 	if (!self.style)  //added style key 1 for start off -- dumptruck_ds
 		func_bob_on();

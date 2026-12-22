@@ -136,6 +136,9 @@ void()  SUB_CalcMoveDone =
 //=============================================================================
 void(vector position) SUB_ResetMove =
 {
+	// Mover sounds loop until the next one replaces them.
+	if (self.velocity != '0 0 0')
+		sound (self, CHAN_VOICE, "misc/null.wav", 1, ATTN_NORM);
 	self.velocity = '0 0 0';
 	self.nextthink = -1;
 	self.think = __NULL__;

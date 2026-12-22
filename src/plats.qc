@@ -331,6 +331,19 @@ void() func_train_find =
 	}
 };
 
+// Send a triggered train back to its first corner, waiting to be fired again.
+void() train_match_reset =
+{
+	if (!self.targetname || self.think == func_train_find)
+		return;		// runs by itself, or still waiting
+
+	SUB_ResetMove (self.origin);
+	self.target = self.match_reset_target;
+	self.attack_finished = 0;
+	func_train_find ();
+	self.think = func_train_find;	// train_use only starts a train in this state
+};
+
 /*QUAKED func_train (0 .5 .8) ?
 Trains are moving platforms that players can ride.
 The targets origin specifies the min point of the train at each corner.
@@ -373,6 +386,8 @@ void() func_train =
 	self.blocked = train_blocked;
 	self.use = train_use;
 	self.classname = "train";
+	self.match_reset_target = self.target;
+	self.match_reset_entity = train_match_reset;
 
 	setmodel (self, self.model);
 	setsize (self, self.mins , self.maxs);
@@ -399,6 +414,8 @@ void() misc_teleporttrain =
 	self.movetype = MOVETYPE_PUSH;
 	self.blocked = train_blocked;
 	self.use = train_use;
+	self.match_reset_target = self.target;
+	self.match_reset_entity = train_match_reset;
 	self.avelocity = '100 200 300';
 
 	self.noise = ("misc/null.wav");

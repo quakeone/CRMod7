@@ -30,15 +30,45 @@ void () func_explobox_explode_silent =
 
 };
 
-void () func_explobox_explode = {
-	// sound (self, CHAN_VOICE, "weapons/r_exp3.wav", 1, ATTN_NORM);
+// The blast turns its entity into an explosion, so blow up a stand-in and
+// keep the brush for the next match or round.
+entity (entity brush) func_explobox_blast =
+{
+	local entity oldself, blast;
+
+	oldself = self;
+	self = blast = spawn();
+	self.absmin = brush.absmin;
+	self.absmax = brush.absmax;
+	self.dmg = brush.dmg;
 	func_explobox_explode_silent();
+	self = oldself;
+	return blast;
+};
+
+void () func_explobox_explode = {
+	self.solid = SOLID_NOT;
+	self.model = string_null;
+	setorigin (self, self.origin);
+	// sound (self, CHAN_VOICE, "weapons/r_exp3.wav", 1, ATTN_NORM);
+	func_explobox_blast(self);
 };
 
 void () func_explobox_die =
 {
-	self.nextthink = 0.2; //for some reason, time + 0.2 doesn't work
+	self.nextthink = self.ltime + 0.2;	// a pusher thinks on its own clock, not on time
 	self.think = func_explobox_explode;
+};
+
+// Restore a blown up box, repair a damaged one, or call off a pending blast.
+void() func_explobox_match_reset =
+{
+	self.health = self.max_health;
+	self.takedamage = DAMAGE_AIM;
+	self.solid = SOLID_BSP;
+	self.nextthink = -1;
+	setmodel (self, self.mdl);
+	setorigin (self, self.origin);
 };
 
 /*QUAKED func_explobox (0 .5 .8) ? START_OFF X X X X X X X NOT_ON_EASY NOT_ON_NORMAL NOT_ON_HARD_OR_NIGHTMARE NOT_IN_DEATHMATCH NOT_IN_COOP NOT_IN_SINGLEPLAYER X NOT_ON_HARD_ONLY NOT_ON_NIGHTMARE_ONLY
@@ -71,6 +101,9 @@ void () func_explobox =
 	}
 	self.th_die = func_explobox_die;
 	self.takedamage = DAMAGE_AIM;
+	self.max_health = self.health;
+	self.mdl = self.model;
+	self.match_reset_entity = func_explobox_match_reset;
 };
 
 
@@ -383,17 +416,10 @@ void () func_breakable_die = {
 		} else {
 			make_breakable_debris ();
 		}
-		// The blast turns its entity into an explosion, so use a stand-in.
-		local entity breakable;
-		breakable = self;
-		self = spawn();
-		self.absmin = breakable.absmin;
-		self.absmax = breakable.absmax;
-		self.dmg = breakable.dmg;
-		func_explobox_explode_silent();  // to let us use noise2
+		local entity blast;
+		blast = func_explobox_blast(self);  // to let us use noise2
 		// sound(self, CHAN_VOICE, self.noise2, 1, ATTN_NORM); this is broken as of 1.1.0 no custom explosion sound for now -- dumptruck_ds
-		remove (self);
-		self = breakable;
+		remove (blast);
 	} else {
 		self.origin = ((self.absmin + self.absmax) * 0.5);
 		setorigin (self, self.origin);
@@ -999,6 +1025,11 @@ void() splash_use =
 		self.spawnflags = self.spawnflags + START_OFF;
 };
 
+void() splash_match_reset =
+{
+	self.spawnflags = self.spawnflags - (self.spawnflags & START_OFF) + self.match_reset_state;
+};
+
 void() splash_think =
 {
 	if (self.spawnflags & START_OFF)
@@ -1053,6 +1084,8 @@ void() misc_particles =
 	self.color2 = self.color2 * 16;
 
 	self.use = splash_use;
+	self.match_reset_state = self.spawnflags & START_OFF;
+	self.match_reset_entity = splash_match_reset;
 	self.nextthink = time + self.wait;
 	self.think = splash_think;
 };

@@ -59,6 +59,11 @@ void() misc_model_use = {
 	}
 };
 
+void() misc_model_match_reset = {
+	if (self.state != self.match_reset_state)
+		misc_model_use();
+};
+
 void() misc_model = {
     if (SUB_Inhibit ())  // new spawnflags for all entities -- iw
         return;
@@ -91,6 +96,8 @@ void() misc_model = {
 	else self.movetype = MOVETYPE_NONE;
 
     self.use = misc_model_use;
+    self.match_reset_state = (self.spawnflags & MISC_MODEL_STARTOFF) ? STATE_INVISIBLE : STATE_ACTIVE;
+    self.match_reset_entity = misc_model_match_reset;
 
     if (!self.frame) {
         self.frame = self.first_frame;

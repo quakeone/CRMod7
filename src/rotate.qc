@@ -261,6 +261,32 @@ void() SetTargetOrigin =
       }
    };
 
+// Put every target back where it stood when it was linked.
+void() RotateTargetsHome =
+   {
+   local entity ent;
+
+   ent = find( world, targetname, self.target);
+   while( ent )
+      {
+      ent.velocity = '0 0 0';
+      ent.neworigin = ent.oldorigin;
+      if ( ent.rotate_type == OBJECT_ROTATE )
+         {
+         ent.angles = ent.finalangle;
+         }
+      if ( ent.rotate_type == OBJECT_MOVEWALL )
+         {
+         setorigin( ent, self.origin - self.oldorigin );
+         }
+      else
+         {
+         setorigin( ent, ent.neworigin + self.origin );
+         }
+      ent = find( ent, targetname, self.target);
+      }
+   };
+
 void() LinkRotateTargets =
    {
    local entity ent;
@@ -273,6 +299,7 @@ void() LinkRotateTargets =
       if ( ent.classname == "rotate_object" )
          {
          ent.rotate_type = OBJECT_ROTATE;
+         ent.finalangle = ent.angles;     // for RotateTargetsHome
          ent.oldorigin = ent.origin - self.oldorigin;
          ent.neworigin = ent.origin - self.oldorigin;
          ent.owner = self;
@@ -645,6 +672,38 @@ void() rotate_entity_use =
       }
    };
 
+void() rotate_entity_firstthink;
+
+// Spin or stand still as the map placed it.
+void() rotate_entity_match_reset =
+   {
+   if ( self.think == rotate_entity_firstthink )
+      return;     // targets not linked yet
+
+   self.frame = self.match_reset_state;
+
+   if ( self.spawnflags & ROTATE_ENTITY_START_ON )
+      {
+      if ( self.state != STATE_ACTIVE )
+         {
+         self.state = STATE_ACTIVE;
+         rotate_entity_start();
+         }
+      return;
+      }
+
+   self.state = STATE_INACTIVE;
+   self.count = 0;
+   self.think = SUB_Null;
+   self.nextthink = -1;
+   self.angles = self.dest1;
+   if ( self.rotate_engine )
+      {
+      rotate_setspin( 0 );
+      }
+   RotateTargetsHome();
+   };
+
 void() rotate_entity_firstthink =
    {
    LinkRotateTargets();
@@ -707,6 +766,10 @@ void() func_rotate_entity =
       {
       self.cnt = 1 / self.speed;
       }
+
+   self.dest1 = self.angles;
+   self.match_reset_state = self.frame;
+   self.match_reset_entity = rotate_entity_match_reset;
 
    self.think = rotate_entity_firstthink;
    self.nextthink = time + 0.1;
@@ -1066,6 +1129,30 @@ void() rotate_train_find =
    self.dest1 = self.origin; // original position
    };
 
+// Send a triggered train back to its first path_rotate, waiting to be fired.
+void() rotate_train_match_reset =
+   {
+   if ( !self.targetname || ( self.think1 == rotate_train_find ) )
+      return;     // runs by itself, or not linked yet
+
+   if ( self.velocity != '0 0 0' )
+      {
+      sound (self, CHAN_VOICE, "misc/null.wav", 1, ATTN_NORM);   // the move loops
+      }
+
+   self.velocity = '0 0 0';
+   self.path = self.match_reset_target;
+   self.speed = self.match_reset_state;
+   self.dmg = self.max_health;
+   self.angles = self.pos1;
+   self.rotate = self.pos2;
+
+   // the targets are linked relative to where the train spawned
+   setorigin( self, self.oldorigin );
+   RotateTargetsHome();
+   rotate_train_find();
+   };
+
 /*QUAKED func_rotate_train (0 .5 .8) (-8 -8 -8) (8 8 8) X X X X X X X X NOT_ON_EASY NOT_ON_NORMAL NOT_ON_HARD_OR_NIGHTMARE NOT_IN_DEATHMATCH NOT_IN_COOP NOT_IN_SINGLEPLAYER X NOT_ON_HARD_ONLY NOT_ON_NIGHTMARE_ONLY
 
 In path_rotate, set speed to be the new speed of the train after it reaches
@@ -1141,6 +1228,13 @@ void() func_rotate_train =
    self.solid    = SOLID_NOT;
    self.movetype = MOVETYPE_STEP;
    self.use = rotate_train_use;
+
+   self.match_reset_target = self.path;
+   self.match_reset_state = self.speed;
+   self.max_health = self.dmg;      // not damageable, so the field is free
+   self.pos1 = self.angles;
+   self.pos2 = self.rotate;
+   self.match_reset_entity = rotate_train_match_reset;
 
    setmodel (self, self.model);
    setsize (self, self.mins, self.maxs);
@@ -1439,6 +1533,26 @@ void() rotate_door_use =
    };
 
 
+// Shut a door that was used, whether it is open or still moving.
+void() rotate_door_match_reset =
+   {
+   if ( !self.cnt )
+      return;     // never used, so its targets are not linked either
+
+   if ( ( self.state == STATE_OPENING ) || ( self.state == STATE_CLOSING ) )
+      {
+      sound(self, CHAN_VOICE, "misc/null.wav", 1, ATTN_NORM);     // the move loops
+      }
+
+   self.state = STATE_CLOSED;
+   self.frame = self.match_reset_state;
+   self.think = SUB_Null;
+   self.nextthink = -1;
+   self.attack_finished = 0;
+   self.angles = self.dest1;
+   RotateTargetsHome();
+   };
+
 /*QUAKED func_rotate_door (0 .5 .8) (-8 -8 -8) (8 8 8) STAYOPEN X X X X X X X NOT_ON_EASY NOT_ON_NORMAL NOT_ON_HARD_OR_NIGHTMARE NOT_IN_DEATHMATCH NOT_IN_COOP NOT_IN_SINGLEPLAYER X NOT_ON_HARD_ONLY NOT_ON_NIGHTMARE_ONLY
 
 Creates a door that rotates between two positions around a point of
@@ -1533,5 +1647,7 @@ void() func_rotate_door = // added slinet option - sounds 4 -- dumptruck_ds
    setsize( self, self.mins, self.maxs );
    self.state = STATE_CLOSED;
    self.use = rotate_door_use;
+   self.match_reset_state = self.frame;
+   self.match_reset_entity = rotate_door_match_reset;
    self.think = SUB_Null;
    };

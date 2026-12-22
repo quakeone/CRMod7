@@ -474,21 +474,51 @@ void() fire_touch =
 // 1998-08-08 T_RadiusDamage workaround by Patrick Martin  start
 void() barrel_damage =
 {
+	local entity box;
+
+	// The box is hidden, not removed, so a new match or round can restore it.
+	// The blast turns its entity into an explosion, so use a stand-in.
+	box = self;
+	self.solid = SOLID_NOT;
+	self.model = string_null;
+	setorigin (self, self.origin);
+
+	self = spawn ();
+	self.classname = "explo_box";
+	setorigin (self, box.origin);
 	T_RadiusDamage (self, self, 160, world, "");	// 1998-07-24 Wrong obituary messages fix by Zoid
 	sound (self, CHAN_VOICE, "weapons/r_exp3.wav", 1, ATTN_NORM);
 	particle (self.origin, '0 0 0', 75, 255);
 	self.origin_z = self.origin_z + 32;
 	BecomeExplosion ();
+	self = box;
 };
 // 1998-08-08 T_RadiusDamage workaround by Patrick Martin  end
 
 void() barrel_explode =
 {
 	self.takedamage = DAMAGE_NO;
-	self.classname = "explo_box";
 	self.nextthink = time + 0.1;
 	self.think = barrel_damage;
 // 1998-08-08 T_RadiusDamage workaround by Patrick Martin  end
+};
+
+// Restore a blown up box, repair a damaged one, or call off a pending blast.
+void() barrel_match_reset =
+{
+	self.health = self.max_health;
+	self.takedamage = DAMAGE_AIM;
+	self.solid = SOLID_BBOX;
+	self.nextthink = -1;
+	setmodel (self, self.mdl);
+	setorigin (self, self.origin);
+};
+
+void() barrel_resettable =
+{
+	self.max_health = self.health;
+	self.mdl = self.model;
+	self.match_reset_entity = barrel_match_reset;
 };
 
 /*QUAKED misc_explobox (0 .5 .8) (0 0 0) (32 32 64)
@@ -505,6 +535,7 @@ void() misc_explobox =
 	setmodel (self, "maps/b_explob.bsp");
 	precache_sound ("weapons/r_exp3.wav");
 	self.health = 20;
+	barrel_resettable ();
 	self.th_die = barrel_explode;
 	self.takedamage = DAMAGE_AIM;
 
@@ -534,6 +565,7 @@ void() misc_explobox2 =
 	setmodel (self, "maps/b_exbox2.bsp");
 	precache_sound ("weapons/r_exp3.wav");
 	self.health = 20;
+	barrel_resettable ();
 	self.th_die = barrel_explode;
 	self.takedamage = DAMAGE_AIM;
 	self.origin_z = self.origin_z + 2;
@@ -763,6 +795,11 @@ void() func_wall_use =
 	self.frame = 1 - self.frame;
 };
 
+void() func_wall_match_reset =
+{
+	self.frame = self.match_reset_state;
+};
+
 /*QUAKED func_wall (0 .5 .8) ? NONSOLID
 This is a solid wall unless spawnflag 2 or Alkaline's liquidbrush key is set.
 */
@@ -801,6 +838,8 @@ void() func_wall =
 		self.solid = SOLID_BSP;
 	}
 
+	self.match_reset_state = self.frame;
+	self.match_reset_entity = func_wall_match_reset;
 	self.use = func_wall_use;
 	setmodel (self, self.model);
 };
@@ -1145,6 +1184,13 @@ void() misc_shadowcontroller_use = {
 	}
 }
 
+// Cancel any fade and go back to the spawn state.
+void() shadowcontroller_match_reset =
+{
+	self.nextthink = -1;
+	misc_shadowcontroller ();
+};
+
 void() misc_shadowcontroller = {
 	entity t1;
 
@@ -1201,6 +1247,7 @@ void() misc_shadowcontroller = {
 	}
 
 	self.use = misc_shadowcontroller_use;
+	self.match_reset_entity = shadowcontroller_match_reset;
 }
 
 void() unsupported_entity_warning =

@@ -17,6 +17,9 @@ void() hh_head_touch;
 void() hh_head_settle;
 void(entity holder) hh_ensure_holder_heads;
 void(entity head, vector spawn_origin, vector launch_velocity) hh_release_head;
+void() match_pause_item;
+void() match_unpause_item;
+void(entity e, float frozen_at) match_pause_new_item;
 string(float n) strings_ftos_gold;
 void(entity player) hh_player_prethink;
 void(entity player) hh_player_postthink;
@@ -1494,6 +1497,14 @@ void(entity player) hh_player_prethink =
 	if (player == world)
 		return;
 
+	// Camp and haunt clocks stand still; hh_unpause_player moves them on.
+	if (clanring_state & CLANRING_MATCH_PAUSED)
+	{
+		if (player.hh_haunting)
+			player.velocity = '0 0 0';
+		return;
+	}
+
 	if (!player.hh_is_head)
 	{
 		hh_check_camp(player);
@@ -1808,6 +1819,39 @@ void(entity holder) hh_destroy_holder_heads =
 	}
 };
 
+// Heads bounce, so gravity would keep pulling on them through a pause.
+void() hh_pause_head =
+{
+	match_pause_item();
+	if (self.movetype == MOVETYPE_BOUNCE)
+		self.movetype = MOVETYPE_FLY;
+};
+
+void() hh_unpause_head =
+{
+	match_unpause_item();
+	if (self.movetype == MOVETYPE_FLY)
+		self.movetype = MOVETYPE_BOUNCE;
+	if (self.lip)
+		self.lip = self.lip + clanring_match_pause_time;
+	if (self.hh_head_pickup_block_until)
+		self.hh_head_pickup_block_until = self.hh_head_pickup_block_until + clanring_match_pause_time;
+};
+
+void(entity player, float paused_for) hh_unpause_player =
+{
+	if (player.hh_camp_check)
+		player.hh_camp_check = player.hh_camp_check + paused_for;
+	if (player.hh_camp_countdown)
+		player.hh_camp_countdown = player.hh_camp_countdown + paused_for;
+	if (player.hh_haunt_over)
+		player.hh_haunt_over = player.hh_haunt_over + paused_for;
+	if (player.hh_can_bite)
+		player.hh_can_bite = player.hh_can_bite + paused_for;
+	if (player.hh_stats_haunt_start)
+		player.hh_stats_haunt_start = player.hh_stats_haunt_start + paused_for;
+};
+
 void(entity head, vector spawn_origin, vector launch_velocity) hh_release_head =
 {
 	if (head == world)
@@ -1835,6 +1879,16 @@ void(entity head, vector spawn_origin, vector launch_velocity) hh_release_head =
 	setmodel(head, "progs/h_player.mdl");
 	setsize(head, '-16 -16 0', '16 16 24');
 	setorigin(head, head.origin);
+
+	// Dropped on a disconnect during a pause: hold it until the unpause.
+	if (clanring_state & CLANRING_MATCH_PAUSED)
+	{
+		match_pause_new_item(head, time);
+		head.lip = head.lip - (time - clanring_match_pause_time);
+		head.clanring_old_velocity = head.velocity;
+		head.velocity = '0 0 0';
+		head.movetype = MOVETYPE_FLY;
+	}
 };
 
 void(entity holder, vector spawn_origin, float damage) hh_release_holder_heads =

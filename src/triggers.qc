@@ -77,7 +77,7 @@ void() multi_trigger =
 	else if (self.match_reset_entity && ((clanring_playmode & CLANRING_MATCH_MODE) || mode_is_arena())
 		&& cvar("cr_match_reset_map_entities"))
 	{
-		// Keep a spent trigger_once inert so it can be rearmed for the next match or round.
+		// Keep a spent trigger_once or trigger_counter inert so it can be rearmed for the next match or round.
 		self.use = SUB_Null;
 		self.touch = SUB_Null;
 		self.solid = SOLID_NOT;
@@ -307,6 +307,15 @@ void() counter_use =
 	multi_trigger ();
 };
 
+// Forget earlier presses, and rearm a counter that already fired.
+void() counter_match_reset =
+{
+	self.count = self.match_reset_state;
+	self.use = counter_use;
+	self.enemy = world;
+	self.nextthink = -1;
+};
+
 /*QUAKED trigger_counter (.5 .5 .5) ? nomessage
 Acts as an intermediary for an action that takes multiple inputs.
 
@@ -321,6 +330,8 @@ void() trigger_counter =
 		self.count = 2;
 
 	self.use = counter_use;
+	self.match_reset_state = self.count;
+	self.match_reset_entity = counter_match_reset;
 };
 
 /*

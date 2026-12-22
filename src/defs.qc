@@ -540,6 +540,7 @@ float   AS_MISSILE              = 4;
 .string         spawn_door_message;
 .void()         match_reset_entity;     // restores a map mechanism at match start
 .float          match_reset_state;      // spawn-time on/off state that match_reset_entity restores
+.string         match_reset_target;     // spawn-time target or path of a train, for the same
 .string         noise4;
 
 //

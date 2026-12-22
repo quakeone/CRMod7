@@ -1547,8 +1547,21 @@ void() key_touch =
 
 	activator = other;
 // fix key items firing their targets multiple times in coop -- iw
-//	SUB_UseTargets();				// fire all targets / killtargets
-	SUB_UseAndForgetTargets();
+	if (coop)
+		SUB_UseAndForgetTargets();
+	else
+		SUB_UseTargets();	// hidden until a reset, which rearms the targets too
+};
+
+// Resets lock key doors again, so the key has to come back as well.
+void() key_match_reset =
+{
+	if (self.solid != SOLID_NOT)
+		return;		// not taken
+
+	self.solid = SOLID_TRIGGER;
+	self.model = self.mdl;
+	setorigin (self, self.origin);
 };
 
 void() key_setsounds =
@@ -1592,6 +1605,7 @@ void() key_start =
 	key_setsounds ();
 	self.particles_offset = '0 0 18';
 	self.touch = key_touch;
+	self.match_reset_entity = key_match_reset;
 	setsize (self, '-16 -16 -24', '16 16 32');
 	StartItem ();
 };
@@ -3142,6 +3156,7 @@ void() DropKey1 =
 	item.movetype = MOVETYPE_TOSS;
 	setsize (item, '-16 -16 0', '16 16 56');
 	item.touch = key_touch;
+	item.match_reset_entity = SUB_Remove;	// the restored crate drops a new one
 };
 
 void() DropKey2 =
@@ -3178,6 +3193,7 @@ void() DropKey2 =
 	item.movetype = MOVETYPE_TOSS;
 	setsize (item, '-16 -16 0', '16 16 56');
 	item.touch = key_touch;
+	item.match_reset_entity = SUB_Remove;	// the restored crate drops a new one
 };
 
 // Dropped vials and shards are one-shot: taken once, removed when they

@@ -4163,6 +4163,7 @@ void() match_pause =
     utils_do_flags(match_pause_item);
     utils_do_hook(match_pause_item);
     utils_do_item(match_pause_item, "item_rune");
+    utils_do_item(hh_pause_head, "item_hh_head");
     //R00k added -end
     utils_do_projectiles(match_pause_item);
     utils_do_players(match_pause_player);
@@ -4298,6 +4299,7 @@ void() match_unpause_item =
 void() match_unpause_player =
 {
     qper_unpause_player(self, clanring_match_pause_time);
+    hh_unpause_player(self, clanring_match_pause_time);
     if (self.super_damage_finished)
     self.super_damage_finished 		= self.super_damage_finished + clanring_match_pause_time;
     if (self.invisible_finished)
@@ -4376,6 +4378,7 @@ void() match_abort_pause_timeout =
     utils_do_flags (match_unpause_item);
     utils_do_hook (match_unpause_item);
     utils_do_item(match_unpause_item, "item_rune");
+    utils_do_item(hh_unpause_head, "item_hh_head");
     utils_do_projectiles(match_unpause_item);
     utils_do_players(match_unpause_player);
     utils_do_item(match_unpause_ghost, "clanring_ghost");
@@ -4431,6 +4434,7 @@ void() match_unpause =
     utils_do_flags (match_unpause_item);
     utils_do_hook (match_unpause_item);
     utils_do_item(match_unpause_item, "item_rune");
+    utils_do_item(hh_unpause_head, "item_hh_head");
     //R00k added -end
 
     utils_do_projectiles(match_unpause_item);
