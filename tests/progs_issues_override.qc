@@ -99,8 +99,59 @@ entity(string cls, void() spawnfunc) pi_spawn =
     return e;
 };
 
+// Timed checks: the engine itself drops, fades and rearms a ledge.
+entity pi_ledge;
+
+void() pi_fall_again =
+{
+    pi_check(pi_ledge.model == "", "restored ledge did not fall a second time");
+    print(sprintf("PROGS ISSUES TEST PASSED: %g checks\n", pi_checks));
+    localcmd("quit\n");
+};
+
+void() pi_fall_reset =
+{
+    local entity oldself;
+
+    pi_check(!wasfreed(pi_ledge), "faded ledge was removed");
+    pi_check(pi_ledge.model == "" && pi_ledge.solid == SOLID_NOT, "ledge did not fall and fade");
+    pi_check(pi_ledge.origin_z < 64, "ledge did not drop");
+    match_reset_map_entities();
+    pi_check(pi_ledge.model == "*2" && pi_ledge.solid == SOLID_BSP && pi_ledge.movetype == MOVETYPE_PUSH, "reset did not restore the ledge");
+    pi_check(pi_ledge.origin == '0 0 64' && pi_ledge.velocity == '0 0 0' && pi_ledge.alpha == 1, "restored ledge not back in place");
+    pi_check(pi_ledge.cnt == FALSE, "restored ledge still falling");
+    pi_ledge.alpha = 0.3;
+    oldself = self; self = pi_ledge; self.use(); self = oldself;
+    self.think = pi_fall_again;
+    self.nextthink = time + 3;
+};
+
+// Put a pane and a laser out of action, tick an arena loop into its respawn
+// step, and check that both came back.
+void(entity pane, entity laser, float pmode, float ticks, void() roundloop, string pname) pi_arena_round =
+{
+    local entity oldself;
+
+    clanring_playmode = pmode;
+    clanring_state = 0;
+    boss.state = CA_MATCH_ROUNDSTART;
+    boss.round = 2;
+    boss.max_rounds = 9;
+    boss.busy = FALSE;
+    boss.count = ticks;
+    oldself = self;
+    self = pane; func_breakable_killed();
+    self = laser; func_laser_use();
+    pi_check(pane.solid == SOLID_NOT && (laser.spawnflags & START_OFF), strcat(pname, ": devices not used up before the round"));
+    self = boss; roundloop();
+    self = oldself;
+    pi_check(pane.solid == SOLID_BSP && pane.model == pane.mdl, strcat(pname, ": round start left the glass broken"));
+    pi_check(!(laser.spawnflags & START_OFF), strcat(pname, ": round start left the laser off"));
+};
+
 void() worldspawn =
 {
+    local entity pane, crate2, named, once, team2, oldboss;
     local entity a, b, v, m, s, team, crate, d, l, l2, h, lt, w, ps, sp, r, du, du2, btn, tm, e, oldself;
     local float t0, old_next, usable;
 
@@ -414,6 +465,118 @@ void() worldspawn =
     clanring_playmode = 0;
     clanring_state = 0;
 
+    // Players frozen inside a trigger must not start its sequence.
+    tm.nextthink = 0;
+    clanring_state = CLANRING_MATCH_PAUSED;
+    pi_touch(tm, a);
+    pi_check(tm.nextthink == 0, "trigger_multiple fired during a pause");
+    clanring_state = 0;
+    pi_touch(tm, a);
+    pi_check(tm.nextthink > time, "trigger_multiple does not fire after a pause");
+
+    // ----------------------------------------------------------- breakables
+    pane = spawn();
+    pane.classname = "func_breakable";
+    pane.model = "*1";
+    pane.health = 24;
+    pane.noise1 = "weapons/tink1.wav";
+    oldself = self; self = pane; func_breakable(); self = oldself;
+    pane.health = 5;
+    match_reset_map_entities();
+    pi_check(pane.health == 24 && pane.solid == SOLID_BSP, "reset did not repair a cracked pane");
+    T_Damage(pane, a, a, 30);
+    pi_check(!wasfreed(pane), "broken pane was removed");
+    pi_check(pane.solid == SOLID_NOT && pane.model == "" && pane.takedamage == DAMAGE_NO, "broken pane still there");
+    pi_check(pane.origin == '0 0 0', "broken pane moved");
+    T_Damage(pane, a, a, 30);
+    cvar_set("cr_match_reset_map_entities", "0");
+    match_reset_map_entities();
+    pi_check(pane.solid == SOLID_NOT, "pane restored with resets off");
+    cvar_set("cr_match_reset_map_entities", "1");
+    match_reset_map_entities();
+    pi_check(pane.solid == SOLID_BSP && pane.model == "*1" && pane.modelindex != 0, "reset did not restore the pane");
+    pi_check(pane.health == 24 && pane.takedamage == DAMAGE_YES, "restored pane cannot be broken");
+    T_Damage(pane, a, a, 30);
+    pi_check(pane.solid == SOLID_NOT, "restored pane did not break again");
+    match_reset_map_entities();
+
+    named = spawn();
+    named.classname = "func_breakable";
+    named.model = "*1";
+    named.targetname = "pi_named";
+    oldself = self; self = named; func_breakable(); self.use(); self = oldself;
+    pi_check(named.solid == SOLID_NOT && named.use == SUB_Null, "triggered breakable can break twice");
+    match_reset_map_entities();
+    pi_check(named.solid == SOLID_BSP && named.use == func_breakable_use && !named.takedamage, "reset did not rearm a triggered breakable");
+    remove(named);
+
+    crate2 = spawn();
+    crate2.classname = "func_breakable";
+    crate2.model = "*1";
+    crate2.spawnflags = 2;	// BREAK_EXPLODE
+    crate2.dmg = 60;
+    oldself = self; self = crate2; func_breakable(); self = oldself;
+    pi_reset_player(a);
+    setsize(a, VEC_HULL_MIN, VEC_HULL_MAX);
+    setorigin(a, (crate2.absmin + crate2.absmax) * 0.5);
+    T_Damage(crate2, b, b, 30);
+    pi_check(a.health < 100, "exploding crate did no damage");
+    pi_check(!wasfreed(crate2) && crate2.classname == "func_breakable" && crate2.solid == SOLID_NOT, "exploding crate did not survive its blast");
+    pi_check(find(world, classname, "explo_box") == world, "blast stand-in left behind");
+    match_reset_map_entities();
+    pi_check(crate2.solid == SOLID_BSP && crate2.model == "*1" && crate2.takedamage == DAMAGE_YES, "reset did not restore the crate");
+    remove(crate2);
+
+    // ---------------------------------------------------------- arena modes
+    oldboss = boss;
+    boss = spawn();
+    team = spawn(); team.netname = "Red";
+    team2 = spawn(); team2.netname = "Blue";
+    boss.next_team = team;
+    team.next_team = team2;
+    pi_arena_round(pane, l, CLANRING_CA_MODE, 9, arena_main_loop, "CA");
+    pi_arena_round(pane, l, CLANRING_WIPEOUT_MODE, 9, arena_main_loop, "Wipeout");
+    pi_arena_round(pane, l, CLANRING_DMM4_MODE, 9, dmm4_main_loop, "DMM4");
+    pi_arena_round(pane, l, CLANRING_AIRSHOT_MODE, 9, dmm4_main_loop, "Airshot");
+    pi_arena_round(pane, l, CLANRING_RA_MODE, 5, rocket_arena_main_loop, "RA");
+
+    clanring_playmode = CLANRING_CA_MODE;
+    clanring_state = 0;
+    once = pi_spawn("trigger_once", trigger_once);
+    pi_reset_player(a);
+    pi_touch(once, a);
+    pi_check(once.use == SUB_Null && once.think != SUB_Remove, "arena trigger_once not kept for the next round");
+    match_reset_map_entities();
+    pi_check(once.use == multi_use && once.touch == multi_touch, "arena trigger_once not rearmed");
+    remove(once);
+
+    boss.state = CA_MATCH_PLAYING;
+    r.delay = 6;
+    activator = a;
+    oldself = self; self = r; SUB_UseTargets(); self = oldself;
+    du2 = find(world, classname, "DelayedUse");
+    old_next = du2.nextthink;
+    btn.nextthink = t0 + 24;
+    tm.nextthink = t0 + 24;
+    arena_pause();
+    pi_check(clanring_state & CLANRING_MATCH_PAUSED, "arena did not pause");
+    pi_check(du2.nextthink >= 1000000, "arena pause did not freeze the delayed use");
+    pi_check(btn.nextthink >= 1000000, "arena pause did not freeze the button lockout");
+    pi_check(tm.nextthink >= 1000000, "arena pause did not freeze the trigger_multiple lockout");
+    clanring_match_pause_time = time - 30;
+    arena_unpause();
+    pi_check(du2.nextthink == old_next + 30, "arena unpause did not shift the delayed use");
+    pi_check(btn.nextthink == t0 + 54, "arena unpause did not shift the button lockout");
+    pi_check(tm.nextthink == t0 + 54, "arena unpause did not shift the trigger_multiple lockout");
+    clanring_match_pause_time = 30;
+    a.laser_finished = t0 + 0.3;
+    oldself = self; self = a; arena_unpause_player(); self = oldself;
+    pi_check(a.laser_finished == t0 + 30.3, "arena unpause did not shift the laser cooldown");
+    remove(du2);
+    boss = oldboss;
+    clanring_playmode = 0;
+    clanring_state = 0;
+
     // --------------------------------------------------------------- assets
     pi_check(clanring_can_probe_assets(), "engine cannot probe assets");
     pi_check(clanring_asset_usable("progs/player.mdl"), "stock model not found");
@@ -467,6 +630,18 @@ void() worldspawn =
     cvar_set("sv_pak0_only", "0");
     clanring_refresh_pak0_only();
 
-    print(sprintf("PROGS ISSUES TEST PASSED: %g checks\n", pi_checks));
-    localcmd("quit\n");
+    // --------------------------------------------------------------- ledges
+    dropclient(a);
+    dropclient(b);
+    pi_ledge = spawn();
+    pi_ledge.classname = "func_fall";
+    pi_ledge.model = "*2";
+    pi_ledge.origin = '0 0 64';
+    oldself = self; self = pi_ledge; func_fall(); self = oldself;
+    pi_check(pi_ledge.touch == fall_touch, "ledge did not spawn");
+    pi_ledge.alpha = 0.3;	// fades in about a second
+    oldself = self; self = pi_ledge; self.use(); self = oldself;
+    e = spawn();
+    e.think = pi_fall_reset;
+    e.nextthink = time + 4;
 };

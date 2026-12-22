@@ -1616,6 +1616,19 @@ void (void () dofunc) utils_do_items =
 };
 
 //
+//  D O  D E V I C E  T I M E R S
+//
+//  Do the same thing to the clocks of map devices: delayed relays, button
+//  returns and trigger lockouts.
+//
+void (void () dofunc) utils_do_device_timers =
+{
+    utils_do_item(dofunc, "DelayedUse");
+    utils_do_item(dofunc, "button");
+    utils_do_item(dofunc, "trigger_multiple");
+};
+
+//
 //  D O  D R O P P E D  I T E M S
 //
 //  Do the same thing to all one-shot vials and shards from DropStuff and

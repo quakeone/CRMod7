@@ -325,7 +325,36 @@ void() make_breakable_debris = {
 	}
 };
 
+void () func_breakable_use;
+
+// Broken pieces are hidden, not removed, so a new match or round can restore them.
+void() func_breakable_match_reset =
+{
+	self.health = self.max_health;	// also repairs partial damage
+	if (self.solid != SOLID_NOT)
+		return;	// not broken
+
+	self.solid = SOLID_BSP;
+	setmodel (self, self.mdl);
+	setorigin (self, self.origin);	// relink now that it is solid again
+	if (self.targetname != "")
+		self.use = func_breakable_use;
+	else
+		self.takedamage = DAMAGE_YES;
+	if (self.switchshadstyle) lightstyle(self.switchshadstyle, "a");
+};
+
 void () func_breakable_die = {
+	local vector org;
+
+	// Out of the world first: the blast below must neither hit nor be blocked by it.
+	org = self.origin;
+	self.takedamage = DAMAGE_NO;
+	self.use = SUB_Null;
+	self.solid = SOLID_NOT;
+	self.model = string_null;
+	setorigin (self, self.origin);
+
 	//dumptruck_ds -- set the spawnflag for cosmetic explosion effect; use "dmg" value to hurt the player
 	{
 		local entity ent; //thanks to Qmaster!!! He helped me sort out noise1 playing from 0 0 0 with this temp entity - dumptruck_ds
@@ -354,9 +383,17 @@ void () func_breakable_die = {
 		} else {
 			make_breakable_debris ();
 		}
+		// The blast turns its entity into an explosion, so use a stand-in.
+		local entity breakable;
+		breakable = self;
+		self = spawn();
+		self.absmin = breakable.absmin;
+		self.absmax = breakable.absmax;
+		self.dmg = breakable.dmg;
 		func_explobox_explode_silent();  // to let us use noise2
 		// sound(self, CHAN_VOICE, self.noise2, 1, ATTN_NORM); this is broken as of 1.1.0 no custom explosion sound for now -- dumptruck_ds
 		remove (self);
+		self = breakable;
 	} else {
 		self.origin = ((self.absmin + self.absmax) * 0.5);
 		setorigin (self, self.origin);
@@ -364,12 +401,11 @@ void () func_breakable_die = {
 		if (self.spawnflags & BREAK_CUSTOM) {
 			if (self.switchshadstyle) lightstyle(self.switchshadstyle, "m");
 			make_breakable_templates_debris ();
-			remove (self);
 		} else {
 			if (self.switchshadstyle) lightstyle(self.switchshadstyle, "m");
 			make_breakable_debris ();
-			remove (self);
 		}
+		setorigin (self, org);
 	}
 };
 
@@ -537,6 +573,9 @@ void () func_breakable = {
 
 	if (!self.health)
 		self.health = 20;
+	self.max_health = self.health;
+	self.mdl = self.model;
+	self.match_reset_entity = func_breakable_match_reset;
 	if (!self.cnt)
 		self.cnt = 5; // was 6 dumptruck_ds
 

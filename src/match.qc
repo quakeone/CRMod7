@@ -1808,7 +1808,8 @@ void() match_updatestat_matchstarttime =
     multicast('0 0 0', MULTICAST_ONE_R);
 }
 
-// Restore map mechanisms before players spawn into the live match.
+// Restore map mechanisms before players spawn into the live match, or into
+// the next arena round.
 void() match_reset_map_entities =
 {
     local entity oldself, e, next;
@@ -4157,9 +4158,7 @@ void() match_pause =
 	utils_do_item(match_pause_item, "item_backpack");
 	utils_do_dropped_items(match_pause_item);
 	utils_do_item(match_pause_item, "health_rot");	// megahealth rot clock
-	utils_do_item(match_pause_item, "DelayedUse");	// delayed relays (Overload sequence)
-	utils_do_item(match_pause_item, "button");	// button return / lockout clock
-	utils_do_item(match_pause_item, "trigger_multiple");	// wait lockout (Overload switch)
+	utils_do_device_timers(match_pause_item);
     //R00k added -start
     utils_do_flags(match_pause_item);
     utils_do_hook(match_pause_item);
@@ -4373,9 +4372,7 @@ void() match_abort_pause_timeout =
 	utils_do_item(match_unpause_item, "item_backpack");
 	utils_do_dropped_items(match_unpause_item);
 	utils_do_item(match_unpause_item, "health_rot");	// megahealth rot clock
-	utils_do_item(match_unpause_item, "DelayedUse");
-	utils_do_item(match_unpause_item, "button");
-	utils_do_item(match_unpause_item, "trigger_multiple");
+	utils_do_device_timers(match_unpause_item);
     utils_do_flags (match_unpause_item);
     utils_do_hook (match_unpause_item);
     utils_do_item(match_unpause_item, "item_rune");
@@ -4428,9 +4425,7 @@ void() match_unpause =
 	utils_do_item(match_unpause_item, "item_backpack");
 	utils_do_dropped_items(match_unpause_item);
 	utils_do_item(match_unpause_item, "health_rot");	// megahealth rot clock
-	utils_do_item(match_unpause_item, "DelayedUse");
-	utils_do_item(match_unpause_item, "button");
-	utils_do_item(match_unpause_item, "trigger_multiple");
+	utils_do_device_timers(match_unpause_item);
 
     //R00k added -start
     utils_do_flags (match_unpause_item);

@@ -1,3 +1,4 @@
+void () match_reset_map_entities;
 void () observer_start;
 void () observer_drop_powerups;
 void () observer_end;
@@ -1358,6 +1359,7 @@ void () arena_pause =
 	boss.timetofight = FALSE;//v1.4
 	utils_do_projectiles (arena_pause_item);
 	utils_do_item (arena_pause_item, "item_backpack");	// keep dropped packs from expiring
+	utils_do_device_timers (arena_pause_item);
 	utils_do_arena_players (arena_pause_player);
 	announce ("Match paused");
 };
@@ -1395,6 +1397,8 @@ void () arena_unpause_player =
 		self.rotthink += clanring_match_pause_time;
 	if (self.combo_time)
 		self.combo_time += clanring_match_pause_time;
+	if (self.laser_finished)
+		self.laser_finished += clanring_match_pause_time;
 	if (clanring_playmode & CLANRING_WIPEOUT_MODE)
 	{
 		if (self.respawntime > 0)
@@ -1463,6 +1467,7 @@ void () arena_unpause =
 	clanring_state = clanring_state - (clanring_state & CLANRING_MATCH_PAUSED);
 	utils_do_projectiles (arena_unpause_item);
 	utils_do_item (arena_unpause_item, "item_backpack");
+	utils_do_device_timers (arena_unpause_item);
 	// Pending end-of-round delay (all arena modes) keeps its remaining time.
 	if (boss.wait > 0)
 		boss.wait += clanring_match_pause_time;

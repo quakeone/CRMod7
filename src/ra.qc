@@ -1354,6 +1354,7 @@ void () rocket_arena_main_loop =
             }
 			else if (boss.count == 4)
 			{
+				match_reset_map_entities ();
 				ra_spawn_players ();
 				// Suppress round number print between rounds in Rocket Arena
 				local string stmp;

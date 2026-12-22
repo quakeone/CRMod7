@@ -960,6 +960,35 @@ void() gib_misc_3 =
 float DONT_FADE = 1;
 float SILENT = 2;
 
+void() func_fall_think;
+void() fall_touch;
+void() fall_use;
+
+// Put a fallen or faded ledge back where the map placed it.
+void() func_fall_match_reset =
+{
+    if (self.cnt == FALSE)
+        return;
+
+    self.cnt = FALSE;
+    self.attack_finished = 0;
+    self.alpha = 1;
+    self.velocity = '0 0 0';
+    self.flags = self.flags - (self.flags & FL_ONGROUND);   // landed; would never fall again
+    self.groundentity = world;
+    self.solid = SOLID_BSP;
+    self.movetype = MOVETYPE_PUSH;
+    self.touch = fall_touch;
+    self.use = fall_use;
+    setmodel (self, self.mdl);
+    setorigin (self, self.pos1);
+    // Pushers think on ltime, which stood still during the fall. Restore the
+    // one second it trails the server clock after a map load.
+    self.ltime = time - 1;
+    self.think = func_fall_think;
+    self.nextthink = time;
+};
+
 void() func_fall_think =
 {
     if (self.cnt == TRUE && self.attack_finished < time)
@@ -975,7 +1004,14 @@ void() func_fall_think =
               self.alpha = self.alpha - 0.03;
           else
           {
-              remove(self);
+              // Hidden, not removed, so a new match or round can restore it.
+              self.solid = SOLID_NOT;
+              self.movetype = MOVETYPE_NONE;
+              self.velocity = '0 0 0';
+              self.model = string_null;
+              self.touch = SUB_Null;
+              self.use = SUB_Null;
+              setorigin (self, self.origin);
               return;
           }
         }
@@ -1053,6 +1089,9 @@ void() func_fall =
     self.touch = fall_touch;
     self.use = fall_use;
     setmodel (self, self.model);
+    self.mdl = self.model;
+    self.pos1 = self.origin;
+    self.match_reset_entity = func_fall_match_reset;
 };
 
 //=START PARTICLE-STREAM==================================================

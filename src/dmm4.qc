@@ -186,6 +186,7 @@ void () dmm4_main_loop =
 				}
 				else if (boss.count == 8)
 				{
+					match_reset_map_entities ();
 					respawn_teams ();
 
                     // bprint ("\bround: [");

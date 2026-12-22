@@ -74,10 +74,10 @@ void() multi_trigger =
 		self.think = multi_wait;
 		self.nextthink = time + self.wait;
 	}
-	else if (self.match_reset_entity && (clanring_playmode & CLANRING_MATCH_MODE)
+	else if (self.match_reset_entity && ((clanring_playmode & CLANRING_MATCH_MODE) || mode_is_arena())
 		&& cvar("cr_match_reset_map_entities"))
 	{
-		// Keep a spent trigger_once inert so it can be rearmed for the next match.
+		// Keep a spent trigger_once inert so it can be rearmed for the next match or round.
 		self.use = SUB_Null;
 		self.touch = SUB_Null;
 		self.solid = SOLID_NOT;
@@ -106,6 +106,9 @@ void() multi_use =
 
 void() multi_touch =
 {
+	if (clanring_state & CLANRING_MATCH_PAUSED)
+		return;
+
 	if (other.classname != "player")
 		return;
 
