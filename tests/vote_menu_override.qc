@@ -19,6 +19,54 @@ void(float n) vote_menu_set_active =
     }
 };
 
+void() vote_menu_check_all_voted =
+{
+    entity p = find(world, classname, "player");
+    // The server frame, not this test, must have shortened the timer.
+    vote_menu_assert(vote_map_all_voted && intermission_exittime - time > 2 && intermission_exittime - time <= 3,
+        "a full split ballot leaves about three seconds");
+    vote_menu_assert(!VoteMap_HasMajority(), "the ballot is split");
+
+    float deadline = intermission_exittime;
+    p.map_vote_slot = 5;
+    vote_map_next_check = 0;
+    VoteMap_CheckAllVoted();
+    vote_menu_assert(intermission_exittime == deadline, "switching maps does not restart the countdown");
+
+    p.map_vote_slot = 0;
+    vote_map_next_check = 0;
+    VoteMap_CheckAllVoted();
+    vote_menu_assert(!vote_map_all_voted && intermission_exittime == vote_map_full_exittime && intermission_exittime > time + 15,
+        "withdrawing a vote restores the full timer");
+
+    // The last holdout goes AFK: nobody is left to wait for.
+    p.style |= CLANRING_AFK_CLIENT;
+    vote_map_next_check = 0;
+    VoteMap_CheckAllVoted();
+    vote_menu_assert(vote_map_all_voted && intermission_exittime == time + 3, "an AFK holdout does not block the vote");
+
+    // Close to the deadline the timer is never lengthened.
+    vote_map_all_voted = FALSE;
+    intermission_exittime = time + 1;
+    vote_map_next_check = 0;
+    VoteMap_CheckAllVoted();
+    vote_menu_assert(!vote_map_all_voted && intermission_exittime == time + 1, "a nearly finished vote is left alone");
+
+    // Everyone AFK: no voters, so the normal timer runs.
+    intermission_exittime = time + 10;
+    for (p = find(world, classname, "player"); p; p = find(p, classname, "player"))
+    {
+        p.map_vote_slot = 0;
+        p.style |= CLANRING_AFK_CLIENT;
+    }
+    vote_map_next_check = 0;
+    VoteMap_CheckAllVoted();
+    vote_menu_assert(!vote_map_all_voted && intermission_exittime == time + 10, "an empty ballot keeps the full timer");
+
+    print(sprintf("VOTE MENU TEST PASSED: %g checks\n", vote_menu_checks));
+    localcmd("quit\n");
+};
+
 void() vote_menu_check_intermission =
 {
     entity p = find(world, classname, "player");
@@ -38,8 +86,20 @@ void() vote_menu_check_intermission =
         "the intermission ballot accepts a non-default map");
     self = timer;
 
-    print(sprintf("VOTE MENU TEST PASSED: %g checks\n", vote_menu_checks));
-    localcmd("quit\n");
+    vote_map_next_check = 0;
+    VoteMap_CheckAllVoted();
+    vote_menu_assert(!vote_map_all_voted, "one vote out of ten keeps the full timer");
+
+    // Ten voters, two per map: no majority, but nobody left to vote.
+    float slot = 0;
+    for (p = find(world, classname, "player"); p; p = find(p, classname, "player"))
+    {
+        p.map_vote_slot = (slot % VOTE_MENU_MAP_SLOTS) + 1;
+        slot++;
+    }
+    VoteMap_Recount();
+    self.think = vote_menu_check_all_voted;
+    self.nextthink = time + 0.5;
 };
 
 void() worldspawn =
@@ -63,6 +123,7 @@ void() worldspawn =
         }
         warpmap[i].name = name;
         warpmap[i].title = title;
+        warpmap_build_index(20);
         levels[i] = strzone(VoteMenu_FormatMapChoice(name));
     }
     VoteMenu_Init();
@@ -101,6 +162,7 @@ void() worldspawn =
         if (levels[i] != "") strunzone(levels[i]);
         warpmap[i].name = name;
         warpmap[i].title = title;
+        warpmap_build_index(20);
         levels[i] = strzone(VoteMenu_FormatMapChoice(name));
     }
     VoteMenu_Init();
@@ -183,6 +245,7 @@ void() worldspawn =
         if (levels[i] != "") strunzone(levels[i]);
         warpmap[i].name = name;
         warpmap[i].title = strcat("Title ", name);
+        warpmap_build_index(20);
         levels[i] = strzone(VoteMenu_FormatMapChoice(name));
     }
     clanring_lastcount = 7;
@@ -190,11 +253,22 @@ void() worldspawn =
     warpmap[8].name = "badword";
     warpmap[9].name = "badneg";
     warpmap[10].name = "badfrac";
+    // A map listed in two categories, and a cfg/warp case mismatch.
+    warpmap[12].name = "SMALL1";
+    warpmap[13].name = "small2";
+    warpmap_build_index(20);
+    vote_menu_assert(found_in_warp_list("small2") == 3, "duplicate names resolve to the first warp entry");
+    vote_menu_assert(found_in_warp_list("SMALL1") == 12 && found_in_warp_list("small1") == 1, "name lookup stays case sensitive");
+    vote_menu_assert(!found_in_warp_list("") && !found_in_warp_list("nosuchmap"), "unknown names are not found");
+    for (i = 1; i <= 13; i++)
+        if (warpmap[i].name != "" && i != 13)
+            vote_menu_assert(found_in_warp_list(warpmap[i].name) == i, "every warp entry is indexed");
 
     // The loader reads configs/mapsizes.cfg written by run_vote_menu.py.
     exec_mapsizes_cfg();
     vote_menu_assert(vote_menu_mapsizes_loaded == 7, "loader sizes every warp-listed map and skips unknown/bad lines");
     vote_menu_assert(warpmap[1].minplayers == 2 && warpmap[1].maxplayers == 4, "small range parsed");
+    vote_menu_assert(warpmap[12].maxplayers == 4 && warpmap[13].maxplayers == 4, "every copy of a map is sized, ignoring case");
     vote_menu_assert(warpmap[2].minplayers == 6 && warpmap[2].maxplayers == 0, "open-ended range parsed");
     for (i = 8; i <= 10; i++)
         vote_menu_assert(!warpmap[i].minplayers && !warpmap[i].maxplayers, "non-numeric, negative and fractional bounds are rejected");
@@ -205,6 +279,7 @@ void() worldspawn =
     {
         fake = spawn();
         fake.classname = "player";
+        fake.think = SUB_Null;   // intermission schedules a player think
         fake.style = CLANRING_CONNECTED;
         if (i >= 8)
             fake.style |= CLANRING_OBSERVER;   // two spectators never count
@@ -362,6 +437,7 @@ void() worldspawn =
     warpmap[6].minplayers = 2; warpmap[6].maxplayers = 4;   // big3 -> small
     warpmap[7].minplayers = 2; warpmap[7].maxplayers = 4;   // big4 -> small
     warpmap[11].name = "mid1";
+    warpmap_build_index(20);
     warpmap[11].title = "Title mid1";
     warpmap[11].minplayers = 4; warpmap[11].maxplayers = 8;
     if (levels[8] != "") strunzone(levels[8]);

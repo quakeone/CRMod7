@@ -1966,23 +1966,47 @@ float (string cname) utils_illegal_name =
 // 	return world;
 // };
 
-// returns true if the maparg matches a name in the warp list
+// Buckets ignore case so exact and case-insensitive lookups can share them.
+float(string maparg) warpmap_bucket =
+{
+	return crc16(TRUE, maparg) & (WARP_HASH_SIZE - 1);
+};
+
+// Index warpmap[1..last] by name. Call again after changing any name.
+void(float last) warpmap_build_index =
+{
+	float index, bucket;
+
+	for (index = 0; index < WARP_HASH_SIZE; index++)
+		warpmap_hash[index] = 0;
+
+	// Backwards, so each bucket lists its lowest index first.
+	for (index = last; index >= 1; index--)
+	{
+		if (warpmap[index].name == "")
+			continue;
+		bucket = warpmap_bucket(warpmap[index].name);
+		warpmap[index].next_hash = warpmap_hash[bucket];
+		warpmap_hash[bucket] = index;
+	}
+};
+
+// returns the first warpmap index whose name matches maparg, or 0
 float(string maparg) found_in_warp_list =
 {
-	float index, mapfound = FALSE;
+	float index;
 
 	if (maparg == "")
 		return FALSE;
 
-	for (index = 1 ; index < (WARP_CATEGORY_SIZE * WARP_MAPLIST_SIZE) ; index += 1)
+	index = warpmap_hash[warpmap_bucket(maparg)];
+	while (index)
 	{
-		if (warpmap[index].name != "" && warpmap[index].name == maparg)
-		{
-			mapfound = index;
-			break;
-		}
+		if (warpmap[index].name == maparg)
+			return index;
+		index = warpmap[index].next_hash;
 	}
-	return mapfound;
+	return FALSE;
 };
 
 float(string section) levels_cfg_is_section =

@@ -15,6 +15,11 @@ float VOTE_BALLOT_MAP = 2;
 
 float VOTE_IP_NOTICE_COOLDOWN = 2;
 float VOTE_MAP_CHANGE_COOLDOWN = 2;
+float VOTE_MAP_ALL_VOTED_DELAY = 3;	// time left to switch once everyone has voted
+
+float vote_map_all_voted;		// the timer is currently shortened
+float vote_map_full_exittime;	// deadline to restore if a ballot is withdrawn
+float vote_map_next_check;
 
 string(string ip_with_port) clanring_normalize_ip =
 {
@@ -487,6 +492,8 @@ void() VoteMap_ResetBallots =
 
 	for (i = 0; i <= VOTE_MENU_TOTAL_SLOTS; i = i + 1)
 		map_choices[i] = 0;
+	vote_map_all_voted = FALSE;
+	vote_map_next_check = 0;
 
 	client = find(world, classname, "player");
 	while (client)
@@ -523,4 +530,64 @@ float() VoteMap_HasMajority =
 			return TRUE;
 	}
 	return FALSE;
+};
+
+// TRUE when every eligible voter (or IP group) has a map ballot.
+float() VoteMap_AllVoted =
+{
+	local entity client;
+	local float count, mode;
+
+	count = 0;
+	mode = VoteIP_Mode();
+	client = find(world, classname, "player");
+	while (client)
+	{
+		if (mode == VOTE_IP_MODE_ENFORCE)
+		{
+			if (VoteIP_IsGroupLeader(client) && VoteIP_GroupEligible(client, VOTE_BALLOT_MAP))
+			{
+				if (VoteIP_FindBallotOwner(client, VOTE_BALLOT_MAP) == world)
+					return FALSE;
+				count = count + 1;
+			}
+		}
+		else if (VoteIP_IndividualEligible(client, VOTE_BALLOT_MAP))
+		{
+			if (!VoteIP_ClientHasBallot(client, VOTE_BALLOT_MAP))
+				return FALSE;
+			count = count + 1;
+		}
+		client = find(client, classname, "player");
+	}
+	return (count > 0);
+};
+
+// Split votes never reach a majority, so stop waiting once nobody is left to
+// vote. Polled from the server frame so leaving or going AFK counts too.
+// Withdrawing a ballot during the short countdown restores the full timer.
+void() VoteMap_CheckAllVoted =
+{
+	if (time < vote_map_next_check)
+		return;
+	vote_map_next_check = time + 0.25;
+
+	if (VoteMap_AllVoted())
+	{
+		if (vote_map_all_voted || intermission_exittime - time <= VOTE_MAP_ALL_VOTED_DELAY)
+			return;
+		vote_map_all_voted = TRUE;
+		vote_map_full_exittime = intermission_exittime;
+		intermission_exittime = time + VOTE_MAP_ALL_VOTED_DELAY;
+		bprint(sprintf("Everyone has voted - changing map in %g seconds\n", VOTE_MAP_ALL_VOTED_DELAY));
+	}
+	else if (vote_map_all_voted)
+	{
+		vote_map_all_voted = FALSE;
+		intermission_exittime = vote_map_full_exittime;
+	}
+	else
+		return;
+
+	pqc_match_time(0, max(0, floor(intermission_exittime - time)));
 };

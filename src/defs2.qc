@@ -747,12 +747,16 @@ typedef struct
 	// string	image;  // 'data/mapshots/mymap.tga'
 	float	minplayers;	// configs/mapsizes.cfg; 0 = no lower bound
 	float	maxplayers;	// configs/mapsizes.cfg; 0 = no upper bound
+	float	next_hash;	// next warpmap index in the same name bucket; 0 = end
 }servermap_t;
 
 #define WARP_CATEGORY_SIZE 50	// Change the value in server.qc: clanring_set_aliases, if you exceed 50
 #define WARP_MAPLIST_SIZE 30	// Above 15 and most users have to scroll.
 
 servermap_t warpmap[WARP_CATEGORY_SIZE * WARP_MAPLIST_SIZE];
+
+#define WARP_HASH_SIZE 256	// power of two
+float warpmap_hash[WARP_HASH_SIZE];	// first warpmap index per name bucket; 0 = empty
 
 // A virtual Rocket Arena map selects one spawn group inside another map's BSP.
 typedef struct

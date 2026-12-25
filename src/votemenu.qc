@@ -17,11 +17,9 @@ string VoteMenu_get_map_by_name(string maparg) =
     if (maparg == "")
         return "Error";
 
-	for (float index = 1 ; index < (warpmap.length) ; index++)
-	{
-		if (warpmap[index].name != "" && warpmap[index].name == maparg)
-			return (warpmap[index].title);
-	}
+	float index = found_in_warp_list(maparg);
+	if (index)
+		return (warpmap[index].title);
 	return "error";
 };
 
@@ -258,9 +256,9 @@ void() exec_mapsizes_cfg =
 
         // A map can be listed in several warp categories; size every copy.
         matched = FALSE;
-        for (index = 1; index < (WARP_CATEGORY_SIZE * WARP_MAPLIST_SIZE); index++)
+        for (index = warpmap_hash[warpmap_bucket(sizemap)]; index; index = warpmap[index].next_hash)
         {
-            if (warpmap[index].name != "" && !strcasecmp(warpmap[index].name, sizemap))
+            if (!strcasecmp(warpmap[index].name, sizemap))
             {
                 warpmap[index].minplayers = minp;
                 warpmap[index].maxplayers = maxp;

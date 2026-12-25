@@ -3970,6 +3970,10 @@ void () clanring_start_frame =
         // a map and issue changelevel.
         if (intermission_running && !(clanring_state & CLANRING_TAKING_AUTOSS))
         {
+            // A majority sets the deadline to now; never extend it from here.
+            if (time < intermission_exittime)
+                VoteMap_CheckAllVoted();
+
             if (time >= intermission_exittime)
             {
                 intermission_running = FALSE;

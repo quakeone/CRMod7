@@ -710,7 +710,7 @@ void() exec_warp_cfg =
 {
 	filestream f = fopen("configs/warp.cfg", FILE_READ);
 	string line = "", mapfile = "";
-	float menunum = 0, level = 0, mapnum = 0;
+	float menunum = 0, level = 0, mapnum = 0, last = 0;
 
 	if (f < 0)
 	{
@@ -759,6 +759,7 @@ void() exec_warp_cfg =
 
 		if (mapnum < limit)
 		{
+			last = max(last, mapnum);
 			warpmap[mapnum].name = strzone(mapfile);
 			warpmap[mapnum].title = strzone(fgets(f));
 			warpmap[mapnum].author = strzone(fgets(f));
@@ -768,6 +769,7 @@ void() exec_warp_cfg =
 		else print((sprintf("**ERROR: mapnum > WARP_MAPLIST_SIZE (Too many [%s] warp menus/maps)(1024 maps 32 categories maximum)",ftos(mapnum)),"\n"));//todo remove limits
 	}
 	fclose(f);
+	warpmap_build_index(last);
 }
 
 // Seasonal additions/replacements are applied to the freshly loaded FFA list.
