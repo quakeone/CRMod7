@@ -2009,6 +2009,26 @@ float(string maparg) found_in_warp_list =
 	return FALSE;
 };
 
+// Like found_in_warp_list, but falls back to a match that ignores case.
+// For names typed by players; config files keep using the exact lookup.
+float(string maparg) found_in_warp_list_nocase =
+{
+	float index;
+
+	index = found_in_warp_list(maparg);
+	if (index || maparg == "")
+		return index;
+
+	index = warpmap_hash[warpmap_bucket(maparg)];
+	while (index)
+	{
+		if (!strcasecmp(warpmap[index].name, maparg))
+			return index;
+		index = warpmap[index].next_hash;
+	}
+	return FALSE;
+};
+
 float(string section) levels_cfg_is_section =
 {
 	return ((section == "-ctf-") || (section == "-ca-") || (section == "-dm-") || (section == "-ra-") || (section == "-hh-"));
@@ -2540,6 +2560,9 @@ void () ffa_start_lock_refresh =
 	clanring_ffa_start_lock_until = 0;
 	delay = ffa_start_lock_delay();
 	if (delay <= 0)
+		return;
+	// Over for this map: skip the player count below, which runs every player frame.
+	if (clanring_ffa_start_lock_start_time + delay <= time)
 		return;
 	if (!ffa_start_lock_mode())
 		return;

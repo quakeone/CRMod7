@@ -4441,13 +4441,140 @@ void() clanring_fq_print_blocked_notify =
     }
 };
 
+// Exactly "yes" or "no" in public chat: 1 for yes, 2 for no, 0 for anything else.
+float(float args, string arg0, string arg1) clanring_chat_vote_cast =
+{
+	if (args != 2)
+		return 0;
+
+	arg0 = lowrcase(arg0);
+	if (arg0 != "say" && arg0 != "s")
+		return 0;
+
+	arg1 = strtrim(lowrcase(arg1));
+	if (arg1 == "yes")
+		return 1;
+	if (arg1 == "no")
+		return 2;
+	return 0;
+};
+
+// TRUE if a single typo separates two names: one wrong, missing or extra
+// letter, or two neighbouring letters swapped.
+float(string a, string b) clanring_one_typo_apart =
+{
+	local float la, lb, shorter, longer, front, back;
+
+	la = strlen(a);
+	lb = strlen(b);
+	shorter = min(la, lb);
+	longer = max(la, lb);
+	if (longer - shorter > 1)
+		return FALSE;
+
+	while ((front < shorter) && (str2chr(a, front) == str2chr(b, front)))
+		front = front + 1;
+	if (front == longer)
+		return FALSE;		// identical
+
+	while ((back < shorter - front) && (str2chr(a, la - 1 - back) == str2chr(b, lb - 1 - back)))
+		back = back + 1;
+
+	if (front + back >= longer - 1)
+		return TRUE;
+
+	return (la == lb) && (front + back == la - 2)
+		&& (str2chr(a, front) == str2chr(b, front + 1))
+		&& (str2chr(a, front + 1) == str2chr(b, front));
+};
+
+// How closely an installed-map name resembles what was typed (both lowercase):
+// 1 = starts with it, 2 = one typo away, 3 = contains it, 0 = unrelated.
+float(string name, string typed) clanring_map_match_rank =
+{
+	local float ofs;
+
+	ofs = strstrofs(name, typed, 0);
+	if (ofs == 0)
+		return 1;
+	if ((strlen(typed) >= 3) && clanring_one_typo_apart(name, typed))
+		return 2;
+	if (ofs > 0)
+		return 3;
+	return 0;
+};
+
+float(string name) clanring_map_installed =
+{
+	local float submap;
+
+	submap = ra_find_submap(name);
+	if (submap >= 0)
+		name = ra_submaps[submap].bsp;
+	return whichpack(strcat("maps/", name, ".bsp"), WP_FULLPACKAGEPATH) != "";
+};
+
+// Best matches first, e.g. "aerowalk, aerowalkfrost or aerowalk_halloween".
+// Returns "" when nothing is close.
+#define MAP_SUGGESTIONS 5
+float map_suggestions[MAP_SUGGESTIONS];
+string(string typed) clanring_suggest_maps =
+{
+	local float rank, index, limit, count;
+	local string list = "", name;
+
+	if (strlen(typed) < 2)
+		return "";
+
+	// The scan makes enough temporary strings to recycle earlier ones, so
+	// keep the typed name and join the results only after it finishes.
+	typed = strzone(strtolower(typed));
+	limit = WARP_CATEGORY_SIZE * WARP_MAPLIST_SIZE;
+
+	for (rank = 1; (rank <= 3) && (count < MAP_SUGGESTIONS); rank = rank + 1)
+	{
+		for (index = 1; (index < limit) && (count < MAP_SUGGESTIONS); index = index + 1)
+		{
+			name = warpmap[index].name;
+			if (!name || name == "")
+				continue;
+			if (clanring_map_match_rank(strtolower(name), typed) != rank)
+				continue;
+			// Skip repeated warp.cfg entries and maps that could not be loaded.
+			if ((found_in_warp_list(name) != index) || !clanring_map_installed(name))
+				continue;
+			map_suggestions[count] = index;
+			count = count + 1;
+		}
+	}
+	strunzone(typed);
+
+	for (rank = 0; rank < count; rank = rank + 1)
+	{
+		if (rank > 0)
+			list = strcat(list, (rank == count - 1) ? " or " : ", ");
+		index = map_suggestions[rank];
+		list = strcat(list, redify(warpmap[index].name));
+	}
+	return list;
+};
+
+void(string maparg) SV_ParseClientCommand_SuggestMaps =
+{
+	local string list;
+
+	list = clanring_suggest_maps(maparg);
+	if (list != "")
+		sprint3(self, "Did you mean ", list, "?\n");
+};
+
 float(float gametype, string maparg) SV_ParseClientCommand_MapArg =
 {
 	sv_parseclientcommand_maparg_random = (lowrcase(maparg) == "random");
 	if (sv_parseclientcommand_maparg_random)
 		return levels_cfg_random_map_for_gametype(gametype);
 
-	return found_in_warp_list(maparg);
+	return found_in_warp_list_nocase(maparg);
 };
 
 void(string maparg) SV_ParseClientCommand_MapNotFound =
@@ -4455,12 +4582,15 @@ void(string maparg) SV_ParseClientCommand_MapNotFound =
 	if (sv_parseclientcommand_maparg_random)
 		sprint(self, "No maps are available in levels.cfg for this mode.\n");
 	else
+	{
 		sprint2(self, maparg, " is not a recognized map.\n");
+		SV_ParseClientCommand_SuggestMaps(maparg);
+	}
 };
 
 void(string cmd) SV_ParseClientCommand =
 {
-    local float args, modecmd, mapnumber=0;
+    local float args, modecmd, mapnumber=0, chat_vote;
     local string arg0 = "", arg1 = "", arg2 = "";
 
     if (server_check_qrack_reply(cmd))  // before the connected check, or an early reply leaks into chat
@@ -4492,6 +4622,21 @@ void(string cmd) SV_ParseClientCommand =
     {
         clanring_fq_print_blocked_notify();
         return;
+    }
+
+    // While a vote is running, "yes" or "no" in public chat is also a ballot.
+    if ((clanring_request != world) && !gameover)
+    {
+        chat_vote = clanring_chat_vote_cast(args, arg0, arg1);
+        if (chat_vote)
+        {
+            clientcommand(self, cmd);   // show the chat line first
+            // Repeating a ballot in chat is just chat; for admins the console
+            // command would force the vote.
+            if ((clanring_request != world) && (self.vote != chat_vote))
+                Request_Poll_Vote(self, chat_vote);
+            return;
+        }
     }
 
     switch (arg0)
@@ -4890,6 +5035,7 @@ void(string cmd) SV_ParseClientCommand =
                     if (modecmd < 0)
                     {
                         sprint2(self, arg1, " is not a recognized map or mode.\n");
+                        SV_ParseClientCommand_SuggestMaps(arg1);
                         return;
                     }
                     votables_command_set_gametype_mode_map(0, modecmd, 0);
@@ -4959,6 +5105,7 @@ void(string cmd) SV_ParseClientCommand =
                     if (modecmd < 0)
                     {
                         sprint2(self, arg1, " is not a recognized map or mode.\n");
+                        SV_ParseClientCommand_SuggestMaps(arg1);
                         return;
                     }
                     votables_command_set_gametype_mode_map(1, modecmd, 0);
@@ -5090,7 +5237,10 @@ void(string cmd) SV_ParseClientCommand =
                     if (sv_parseclientcommand_maparg_random)
                         SV_ParseClientCommand_MapNotFound(arg1);
                     else
+                    {
                         sprint2(self, arg1, " is not a recognized HH mode or map.\n");
+                        SV_ParseClientCommand_SuggestMaps(arg1);
+                    }
                 }
                 return;
             }

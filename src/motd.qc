@@ -31,6 +31,48 @@ void() motd_init_world =
 	motd_top2   = "\n\n\n\x80\x81\x81\x81\x81\x81\x81\x81\x81\x81\x81\x82\n\n\n\n\n\n\n\n";
 };
 
+string() clanring_mode_name;
+
+#define MOTD_LINE_WIDTH 38	// classic clients wrap centerprints at 40
+
+//
+//  W E L C O M E  T E X T
+//
+//  The join screen outside arena modes: what is being played, and the few
+//  commands a new player needs. Lines are centered one by one, so the
+//  command rows are padded to equal width to keep their columns straight.
+//
+string() motd_welcome_text =
+{
+	local float index;
+	local string map, title, rows;
+
+	map = clanring_current_mapname();
+	index = found_in_warp_list(map);
+	if (index)
+		title = warpmap[index].title;
+	else
+		title = world.message;
+	title = strtrim(substring(strtrim(title), 0, max(0, MOTD_LINE_WIDTH - 3 - strlen(map))));
+	if (title != "")
+		map = strcat(title, " (", map, ")");
+
+	if (clanring_playmode & CLANRING_MATCH_MODE)
+		rows = "\bred\b/\bblue\b  join a team      \n";
+	else
+		rows = "\bobserver\b  watch or play    \n";
+	if (clanring_playmode & CLANRING_HH_MODE)
+		rows = strcat(rows, "\bhhhelp\b    how to play      \n");
+	rows = strcat(rows,
+		"\bwarp\b      vote for a map   \n",
+		"\byes\b/\bno\b    vote, or say it  \n",
+		"\bcommands\b  more commands    \n");
+
+	return strcat("\n\n\n\n\x80\x81\x81\x81\x81\x81 \bCRMod\b \x19 \x81\x81\x81\x81\x81\x82\n\n",
+		clanring_mode_name(), "\n", map, "\n\n",
+		strcat(rows, "\n\x80\x81\x81\x81\x81\x81\x81\x81\x81\x81\x81\x82\n\n\n\n"));
+};
+
 void() motd_think =
 {	
 	float bail = FALSE;
@@ -80,7 +122,7 @@ void() motd_think =
 	}
 
 	self.owner.style = self.owner.style | CLANRING_MOTD;
-	centerprint(self.owner, motd_top1,motd_top2);
+	centerprint(self.owner, motd_welcome_text());
 	self.nextthink = time + 1;
 	self.count = self.count + 1;
 };
@@ -175,6 +217,11 @@ void ()motd_print =
 					break;
 			}
 		}
+	}
+	else
+	{
+		centerprint(self, motd_welcome_text());
+		return;
 	}
 	centerprint7 (self, motd_top1, motd_top2, motd_top3, motd_top4, motd_top5, motd_top6, motd_top7);
 };

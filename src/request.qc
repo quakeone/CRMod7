@@ -269,7 +269,7 @@ void() Request_Poll_Announce =
 
 		if (yn > 0)
 		{
-			bprint("\n Type \byes\b or \bno\b in console to cast your vote.");
+			bprint("\n Type \byes\b or \bno\b in chat or console to vote.");
 			if (anyvotes)
 			{
 				if (yn == 1)
@@ -288,7 +288,7 @@ void() Request_Poll_Announce =
 		else
 		{
 			// Already enough to pass; keep line simple (pass will occur upon a YES cast)
-			bprint("\n Type \byes\b or \bno\b in console to cast your vote.\n\n");
+			bprint("\n Type \byes\b or \bno\b in chat or console to vote.\n\n");
 		}
 
 		if (remaining < 40)
@@ -365,7 +365,7 @@ float (string captiona, string captionb, void() passfunc, string pollname = "") 
 		// Initial line shows "X votes needed" (no one has voted yet)
 		local float yn_init;
 		yn_init = Request_Poll_Votes_Needed(1);
-		bprint("\n Type \byes\b or \bno\b in console to cast your vote.");
+		bprint("\n Type \byes\b or \bno\b in chat or console to vote.");
 		if (yn_init == 1)
 			bprint3(" ", strings_ftos_gold(1), " vote needed.\n\n");
 		else

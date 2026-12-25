@@ -1532,46 +1532,48 @@ void () clanring_init_think =
 //
 //  Show mode and help info to a player after they connect.
 //
-void () clanring_show_mode =
+string () clanring_mode_name =
 {
-    utils_sync_name_overlays_to(self.owner);
-    sprint2(self.owner, clanring_version, "\n");
     if (clanring_playmode & CLANRING_MATCH_MODE)
     {
         if (clanring_playmode & CLANRING_CAPTURE_THE_FLAG)
-            sprint(self.owner, "ctf match mode\n");
-        else
-            sprint(self.owner, "tdm match mode\n");
+            return "ctf match mode";
+        return "tdm match mode";
     }
-    else
+    if (clanring_playmode & CLANRING_WIPEOUT_MODE)
+        return "clan arena wipeout mode";
+    if (clanring_playmode & CLANRING_CA_MODE)
+        return "clan arena mode";
+    if (clanring_playmode & CLANRING_DMM4_MODE)
+        return "dmm4 duel mode";
+    if (clanring_playmode & CLANRING_AIRSHOT_MODE)
+        return "airshot mode";
+    if (clanring_playmode & CLANRING_RA_MODE)
+        return "rocket arena mode";
+    if (clanring_playmode & CLANRING_HH_MODE)
+        return "head hunters mode";
+    if (clanring_playmode & CLANRING_PRACTICE_MODE)
+        return "practice mode";
+    if (clanring_playmode & CLANRING_NORMAL_MODE)
     {
-        if (clanring_playmode & CLANRING_WIPEOUT_MODE)
-            sprint(self.owner, "clan arena wipeout mode\n");
-        else if (clanring_playmode & CLANRING_CA_MODE)
-            sprint(self.owner, "clan arena mode\n");
-        else if (clanring_playmode & CLANRING_DMM4_MODE)
-            sprint(self.owner, "dmm4 duel mode\n");
-        else if (clanring_playmode & CLANRING_AIRSHOT_MODE)
-            sprint(self.owner, "airshot mode\n");
-        else if (clanring_playmode & CLANRING_RA_MODE)
-            sprint(self.owner, "rocket arena mode\n");
-        else if (clanring_playmode & CLANRING_HH_MODE)
-            sprint(self.owner, "head hunters mode\n");
-        else if (clanring_playmode & CLANRING_PRACTICE_MODE)
-            sprint(self.owner, "practice mode\n");
-        else if (clanring_playmode & CLANRING_NORMAL_MODE)
-        {
-            if (clanring_playmode & CLANRING_CAPTURE_THE_FLAG)
-                sprint(self.owner, "pickup ctf mode\n");
-            else
-            {
-                if (teamplay)
-                    sprint(self.owner, "pickup tdm mode\n");
-                else
-                    sprint(self.owner, "normal ffa deathmatch mode\n");
-            }
-        }
+        if (clanring_playmode & CLANRING_CAPTURE_THE_FLAG)
+            return "pickup ctf mode";
+        if (teamplay)
+            return "pickup tdm mode";
+        return "normal ffa deathmatch mode";
     }
+    return "";
+};
+
+void () clanring_show_mode =
+{
+    local string mode_name;
+
+    utils_sync_name_overlays_to(self.owner);
+    sprint2(self.owner, clanring_version, "\n");
+    mode_name = clanring_mode_name();
+    if (mode_name != "")
+        sprint2(self.owner, mode_name, "\n");
     remove(self);
 };
 
